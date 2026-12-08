@@ -437,6 +437,524 @@
   </main>
 
   <script src="../roles.js"></script>
-  <!-- Сюда вставим скрипт движка -->
+  <script>
+    // Вставьте сюда ваши ключи из Supabase:
+    const SUPABASE_URL = "https://uwdyohfwcgbmasbiizml.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_uYUfcvdQ05bTHyYX-CkvpQ_Cu2Mnr4j";
+
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        // Дальше пойдет код игрового движка...
+        // --- СОСТОЯНИЕ ПРИЛОЖЕНИЯ ---
+    let clientId = localStorage.getItem("mafia_client_id");
+    if (!clientId) {
+      clientId = "user_" + Math.random().toString(36).substring(2, 10);
+      localStorage.setItem("mafia_client_id", clientId);
+    }
+
+    let currentRoom = null;
+    let players = [];
+    let selectedRolesCount = { mafia: 1, commissar: 1, doctor: 1, civilian: 2 };
+    let timerInterval = null;
+
+    // Элементы интерфейса
+    const entryView = document.getElementById("entryView");
+    const lobbyView = document.getElementById("lobbyView");
+    const gameView = document.getElementById("gameView");
+
+    // Подхватываем код комнаты из URL (?room=XXXX) при загрузке
+    window.addEventListener("DOMContentLoaded", () => {
+      const params = new URLSearchParams(window.location.search);
+      const codeFromUrl = params.get("room");
+      if (codeFromUrl) {
+        document.getElementById("joinCodeInput").value = codeFromUrl.toUpperCase();
+      }
+      const savedName = localStorage.getItem("mafia_player_name");
+      if (savedName) {
+        document.getElementById("playerNameInput").value = savedName;
+      }
+      renderRoleCounters();
+    });
+
+    function generateRoomCode() {
+      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      return Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
+    }
+
+    // --- СОЗДАНИЕ И ВХОД В КОМНАТУ ---
+    document.getElementById("createRoomBtn").addEventListener("click", async () => {
+      const name = document.getElementById("playerNameInput").value.trim();
+      if (!name) return alert("Введите ваш игровой никнейм!");
+      localStorage.setItem("mafia_player_name", name);
+
+      const code = generateRoomCode();
+      const { error: roomErr } = await sb.from("mafia_rooms").insert({
+        code: code,
+        host_id: clientId,
+        status: "lobby",
+        phase: "day",
+        day_number: 1
+      });
+
+      if (roomErr) return alert("Ошибка создания комнаты: " + roomErr.message);
+      await joinExistingRoom(code, name, true);
+    });
+
+    document.getElementById("joinRoomBtn").addEventListener("click", async () => {
+      const name = document.getElementById("playerNameInput").value.trim();
+      const code = document.getElementById("joinCodeInput").value.trim().toUpperCase();
+      if (!name) return alert("Введите ваш игровой никнейм!");
+      if (!code) return alert("Введите код комнаты!");
+      localStorage.setItem("mafia_player_name", name);
+
+      const { data: room, error } = await sb.from("mafia_rooms").select("*").eq("code", code).single();
+      if (error || !room) return alert("Комната не найдена! Проверьте код.");
+
+      await joinExistingRoom(code, name, room.host_id === clientId);
+    });
+
+    async function joinExistingRoom(code, name, isHost) {
+      const { error } = await sb.from("mafia_players").upsert({
+        room_code: code,
+        client_id: clientId,
+        name: name,
+        is_host: isHost
+      }, { onConflict: "room_code,client_id" });
+
+      if (error) return alert("Ошибка входа: " + error.message);
+
+      // Обновляем URL без перезагрузки страницы
+      const url = new URL(window.location);
+      url.searchParams.set("room", code);
+      window.history.pushState({}, "", url);
+
+      document.getElementById("headerRoomCode").textContent = code;
+      document.getElementById("roomHeaderInfo").classList.remove("hidden");
+
+      await syncRoomState(code);
+      subscribeToRoom(code);
+    }
+
+    // --- ПОДПИСКА REALTIME ---
+    function subscribeToRoom(code) {
+      sb.channel("room_" + code)
+        .on("postgres_changes", { event: "*", schema: "public", table: "mafia_rooms", filter: `code=eq.${code}` }, () => syncRoomState(code))
+        .on("postgres_changes", { event: "*", schema: "public", table: "mafia_players", filter: `room_code=eq.${code}` }, () => syncRoomState(code))
+        .subscribe();
+    }
+
+    async function syncRoomState(code) {
+      const [{ data: room }, { data: list }] = await Promise.all([
+        sb.from("mafia_rooms").select("*").eq("code", code).single(),
+        sb.from("mafia_players").select("*").eq("room_code", code).order("created_at", { ascending: true })
+      ]);
+
+      if (!room) return;
+      currentRoom = room;
+      players = list || [];
+
+      entryView.classList.add("hidden");
+      if (room.status === "lobby") {
+        lobbyView.classList.remove("hidden");
+        gameView.classList.add("hidden");
+        document.body.classList.remove("phase-night");
+        renderLobby();
+      } else {
+        lobbyView.classList.add("hidden");
+        gameView.classList.remove("hidden");
+        renderGame();
+      }
+    }
+
+    // --- ЛОГИКА ЛОББИ И СЧЕТЧИКОВ РОЛЕЙ ---
+    function renderRoleCounters() {
+      const container = document.getElementById("roleCountersList");
+      const allRoles = getAllRoles();
+      container.innerHTML = allRoles.map(role => {
+        const count = selectedRolesCount[role.id] || 0;
+        return `
+          <div class="role-counter">
+            <span>${role.icon} ${role.name} <small style="color:var(--text-muted)">(${role.teamLabel})</small></span>
+            <div class="counter-controls">
+              <button class="counter-btn" onclick="changeRoleCount('${role.id}', -1)">−</button>
+              <strong style="min-width:18px; text-align:center;">${count}</strong>
+              <button class="counter-btn" onclick="changeRoleCount('${role.id}', 1)">+</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+      updateDeckValidation();
+    }
+
+    window.changeRoleCount = function(roleId, delta) {
+      const current = selectedRolesCount[roleId] || 0;
+      selectedRolesCount[roleId] = Math.max(0, current + delta);
+      renderRoleCounters();
+    };
+
+    function updateDeckValidation() {
+      const totalRoles = Object.values(selectedRolesCount).reduce((a, b) => a + b, 0);
+      document.getElementById("totalSelectedRoles").textContent = totalRoles;
+      const startBtn = document.getElementById("startGameBtn");
+      startBtn.disabled = !(players.length >= 3 && totalRoles === players.length);
+    }
+
+    function renderLobby() {
+      const amIHost = currentRoom.host_id === clientId;
+      document.getElementById("lobbyPlayerCount").textContent = players.length;
+
+      document.getElementById("lobbyPlayersList").innerHTML = players.map(p => `
+        <li class="player-item">
+          <span>${p.name} ${p.client_id === clientId ? "(Вы)" : ""}</span>
+          ${p.is_host ? `<span class="host-tag">Хост</span>` : ""}
+        </li>
+      `).join("");
+
+      if (amIHost) {
+        document.getElementById("hostSettingsBlock").classList.remove("hidden");
+        document.getElementById("guestWaitBlock").classList.add("hidden");
+        updateDeckValidation();
+      } else {
+        document.getElementById("hostSettingsBlock").classList.add("hidden");
+        document.getElementById("guestWaitBlock").classList.remove("hidden");
+      }
+    }
+
+    // Копирование ссылки и кнопка Telegram
+    document.getElementById("copyInviteBtn").addEventListener("click", () => {
+      navigator.clipboard.writeText(window.location.href);
+      alert("Ссылка на комнату скопирована!");
+    });
+
+    document.getElementById("tgShareBtn").addEventListener("click", () => {
+      const text = encodeURIComponent(`Собираю компанию в «Вечер с мафией»! Залетайте по ссылке: ${window.location.href}`);
+      window.open(`https://t.me{encodeURIComponent(window.location.href)}&text=${text}`, "_blank");
+    });
+
+    // Старт партии и раздача ролей
+    document.getElementById("startGameBtn").addEventListener("click", async () => {
+      const allRolesMap = Object.fromEntries(getAllRoles().map(r => [r.id, r]));
+      let deck = [];
+      for (const [roleId, count] of Object.entries(selectedRolesCount)) {
+        for (let i = 0; i < count; i++) deck.push(allRolesMap[roleId]);
+      }
+      // Перемешиваем колоду (Фишер-Йетс)
+      for (let i = deck.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [deck[i], deck[j]] = [deck[j], deck[i]];
+      }
+
+      // Назначаем роли игрокам
+      for (let i = 0; i < players.length; i++) {
+        await sb.from("mafia_players").update({
+          role_json: deck[i],
+          is_alive: true,
+          target_id: null,
+          is_blocked: false
+        }).eq("id", players[i].id);
+      }
+
+      const timerEnd = new Date(Date.now() + 60 * 1000).toISOString();
+      await sb.from("mafia_rooms").update({
+        status: "playing",
+        phase: "day",
+        day_number: 1,
+        timer_end: timerEnd,
+        narrator_msg: "День 1. Все получили роли. Познакомьтесь и обсудите, кто вызывает подозрения!"
+      }).eq("code", currentRoom.code);
+    });
+    // --- ИГРОВОЙ СТОЛ И АВТОВЕДУЩИЙ ---
+    document.getElementById("myRoleCard").addEventListener("click", () => {
+      document.getElementById("roleSecretContent").classList.toggle("role-hidden-blur");
+    });
+
+    function renderGame() {
+      const me = players.find(p => p.client_id === clientId);
+      if (!me || !me.role_json) return;
+
+      const role = me.role_json;
+      const amIHost = currentRoom.host_id === clientId;
+
+      // 1. Карточка моей роли
+      document.getElementById("myRoleIcon").textContent = role.icon;
+      document.getElementById("myRoleName").textContent = role.name;
+      document.getElementById("myRoleDesc").textContent = role.description;
+
+      const teamBadge = document.getElementById("myRoleTeam");
+      teamBadge.textContent = role.teamLabel;
+      teamBadge.className = `badge badge-${role.team}`;
+
+      // Напарники для мафии
+      const alliesBox = document.getElementById("mafiaAlliesBox");
+      if (role.team === "mafia") {
+        const allies = players.filter(p => p.role_json?.team === "mafia" && p.id !== me.id);
+        alliesBox.classList.remove("hidden");
+        alliesBox.innerHTML = allies.length
+          ? `<strong>Ваши союзники:</strong> ${allies.map(a => a.name).join(", ")}`
+          : "Вы единственный представитель мафии в городе.";
+      } else {
+        alliesBox.classList.add("hidden");
+      }
+
+      // 2. Шапка фазы и тема
+      const phaseBadge = document.getElementById("phaseBadge");
+      const phaseTitle = document.getElementById("phaseTitle");
+      document.body.classList.toggle("phase-night", currentRoom.phase === "night");
+
+      if (currentRoom.phase === "day") {
+        phaseBadge.className = "phase-badge badge-day";
+        phaseBadge.textContent = `☀️ День ${currentRoom.day_number}`;
+        phaseTitle.textContent = "Обсуждение за столом";
+      } else if (currentRoom.phase === "vote") {
+        phaseBadge.className = "phase-badge badge-vote";
+        phaseBadge.textContent = `⚖️ Голосование`;
+        phaseTitle.textContent = "Выберите, кто покинет город";
+      } else {
+        phaseBadge.className = "phase-badge badge-night";
+        phaseBadge.textContent = `🌙 Ночь ${currentRoom.day_number}`;
+        phaseTitle.textContent = "Город засыпает...";
+      }
+
+      document.getElementById("narratorText").innerHTML = `🎙️ <strong>Автоведущий:</strong> ${currentRoom.narrator_msg}`;
+      startLocalTimer(currentRoom.timer_end);
+
+      // 3. Сетка игроков и выбор цели
+      const canAct = me.is_alive && currentRoom.status === "playing" && (
+        (currentRoom.phase === "vote" && !me.is_blocked) ||
+        (currentRoom.phase === "night" && role.nightAction !== "none")
+      );
+
+      document.getElementById("seatsGrid").innerHTML = players.map(p => {
+        const isSelected = me.target_id === p.id;
+        const canSelectThis = canAct && p.is_alive && (role.nightAction === "heal" || p.id !== me.id);
+
+        // Считаем голоса днем, чтобы все видели прогресс голосования
+        const votesCount = currentRoom.phase === "vote"
+          ? players.filter(voter => voter.is_alive && voter.target_id === p.id).length
+          : 0;
+
+        let statusText = p.is_alive ? "В игре" : `💀 Выбыл (${p.role_json?.name || ""})`;
+        if (currentRoom.phase === "vote" && p.is_alive && votesCount > 0) {
+          statusText = `Голосов против: ${votesCount}`;
+        }
+
+        return `
+          <div class="seat-card ${!p.is_alive ? "dead" : ""} ${canSelectThis ? "selectable" : ""} ${isSelected ? "selected" : ""}"
+               onclick="${canSelectThis ? `selectTarget('${p.id}')` : ""}">
+            <div class="seat-avatar">${p.is_alive ? "🎭" : "💀"}</div>
+            <div class="seat-name">${p.name} ${p.id === me.id ? "(Вы)" : ""}</div>
+            <div class="seat-status">${statusText}</div>
+          </div>
+        `;
+      }).join("");
+
+      // 4. Кнопки управления хоста
+      const hostControls = document.getElementById("hostGameControls");
+      if (amIHost) {
+        hostControls.classList.remove("hidden");
+        document.getElementById("nextPhaseBtn").disabled = currentRoom.status === "finished";
+      } else {
+        hostControls.classList.add("hidden");
+      }
+    }
+
+    // Выбор игрока (голосование или ночной ход)
+    window.selectTarget = async function(targetId) {
+      const me = players.find(p => p.client_id === clientId);
+      if (!me || !me.is_alive) return;
+
+      const newTarget = me.target_id === targetId ? null : targetId;
+      await sb.from("mafia_players").update({ target_id: newTarget }).eq("id", me.id);
+
+      // Мгновенная подсказка для Комиссара/Дона при ночной проверке
+      if (newTarget && currentRoom.phase === "night" && me.role_json.nightAction === "check") {
+        const targetPlayer = players.find(p => p.id === newTarget);
+        const isMafia = targetPlayer.role_json.team === "mafia";
+        alert(`🔍 Результат проверки: ${targetPlayer.name} — ${isMafia ? "МАФИЯ! 🔫" : "Мирный житель 🧑"}`);
+      }
+    };
+
+    // Таймер
+    function startLocalTimer(timerEndIso) {
+      if (timerInterval) clearInterval(timerInterval);
+      const display = document.getElementById("timerDisplay");
+      if (!timerEndIso) {
+        display.textContent = "00:00";
+        return;
+      }
+
+      const update = () => {
+        const diff = Math.max(0, Math.floor((new Date(timerEndIso) - Date.now()) / 1000));
+        const mins = String(Math.floor(diff / 60)).padStart(2, "0");
+        const secs = String(diff % 60).padStart(2, "0");
+        display.textContent = `${mins}:${secs}`;
+      };
+      update();
+      timerInterval = setInterval(update, 1000);
+    }
+
+    // --- ПЕРЕКЛЮЧЕНИЕ ФАЗ ХОСТОМ (ЛОГИКА АВТОВЕДУЩЕГО) ---
+    document.getElementById("nextPhaseBtn").addEventListener("click", async () => {
+      if (currentRoom.phase === "day") {
+        // Переход ко дню голосования
+        await clearTargets();
+        await sb.from("mafia_rooms").update({
+          phase: "vote",
+          timer_end: new Date(Date.now() + 30 * 1000).toISOString(),
+          narrator_msg: "Время обсуждения вышло! Нажмите на карточку игрока, чтобы проголосовать за его исключение."
+        }).eq("code", currentRoom.code);
+      } else if (currentRoom.phase === "vote") {
+        await resolveDayVote();
+      } else if (currentRoom.phase === "night") {
+        await resolveNightActions();
+      }
+    });
+
+    async function clearTargets() {
+      await sb.from("mafia_players").update({ target_id: null }).eq("room_code", currentRoom.code);
+    }
+
+    async function resolveDayVote() {
+      const alive = players.filter(p => p.is_alive);
+      const tally = {};
+      alive.forEach(p => {
+        if (p.target_id && !p.is_blocked) {
+          tally[p.target_id] = (tally[p.target_id] || 0) + 1;
+        }
+      });
+
+      let maxVotes = 0;
+      let candidateId = null;
+      let tie = false;
+
+      for (const [id, count] of Object.entries(tally)) {
+        if (count > maxVotes) {
+          maxVotes = count;
+          candidateId = id;
+          tie = false;
+        } else if (count === maxVotes) {
+          tie = true;
+        }
+      }
+
+      let msg = "Голоса разделились поровну — сегодня никто не покинул стол. ";
+      if (candidateId && !tie) {
+        const victim = players.find(p => p.id === candidateId);
+        await sb.from("mafia_players").update({ is_alive: false }).eq("id", victim.id);
+        msg = `По итогам голосования город покидает ${victim.name} (роль: ${victim.role_json.name}). `;
+      }
+
+      // Снимаем дневную блокировку любовницы и проверяем победу
+      await sb.from("mafia_players").update({ is_blocked: false, target_id: null }).eq("room_code", currentRoom.code);
+      if (await checkWinCondition(msg)) return;
+
+      await sb.from("mafia_rooms").update({
+        phase: "night",
+        timer_end: new Date(Date.now() + 40 * 1000).toISOString(),
+        narrator_msg: msg + "Наступает ночь. Активные роли выбирают свои цели!"
+      }).eq("code", currentRoom.code);
+    }
+
+    async function resolveNightActions() {
+      const alive = players.filter(p => p.is_alive);
+
+      // 1. Блокировка (Любовница)
+      const blocker = alive.find(p => p.role_json.nightAction === "block" && p.target_id);
+      const blockedId = blocker ? blocker.target_id : null;
+
+      // 2. Лечение (Доктор)
+      const healer = alive.find(p => p.role_json.nightAction === "heal" && p.target_id && p.id !== blockedId);
+      const healedId = healer ? healer.target_id : null;
+
+      // 3. Убийства (Мафия и Маньяк)
+      const victims = new Set();
+      alive.forEach(p => {
+        if (p.role_json.nightAction === "kill" && p.target_id && p.id !== blockedId) {
+          if (p.target_id !== healedId) {
+            victims.add(p.target_id);
+          }
+        }
+      });
+
+      const killedNames = [];
+      for (const vid of victims) {
+        const victim = players.find(p => p.id === vid);
+        if (victim) {
+          await sb.from("mafia_players").update({ is_alive: false }).eq("id", vid);
+          killedNames.push(`${victim.name} (${victim.role_json.name})`);
+        }
+      }
+
+      // Обновляем статус блокировки на предстоящий день
+      await sb.from("mafia_players").update({ target_id: null, is_blocked: false }).eq("room_code", currentRoom.code);
+      if (blockedId) {
+        await sb.from("mafia_players").update({ is_blocked: true }).eq("id", blockedId);
+      }
+
+      const morningReport = killedNames.length
+        ? `Этой ночью город потерял: ${killedNames.join(", ")}. `
+        : "Ночь прошла спокойно, никто не погиб! ";
+
+      if (await checkWinCondition(morningReport)) return;
+
+      await sb.from("mafia_rooms").update({
+        phase: "day",
+        day_number: currentRoom.day_number + 1,
+        timer_end: new Date(Date.now() + 60 * 1000).toISOString(),
+        narrator_msg: morningReport + "Начинается новый день и обсуждение."
+      }).eq("code", currentRoom.code);
+    }
+
+        async function checkWinCondition(prefixMsg) {
+      const { data: freshPlayers } = await sb.from("mafia_players").select("*").eq("room_code", currentRoom.code);
+      const alive = (freshPlayers || []).filter(p => p.is_alive);
+
+      const mafiaCount = alive.filter(p => p.role_json.team === "mafia").length;
+      const neutralCount = alive.filter(p => p.role_json.team === "neutral").length;
+      const peaceCount = alive.filter(p => p.role_json.team === "peace").length;
+
+      let winMsg = null;
+      if (mafiaCount === 0 && neutralCount === 0) {
+        winMsg = "🏆 ПОБЕДА МИРНЫХ ЖИТЕЛЕЙ! Вся мафия обезврежена.";
+      } else if (mafiaCount >= (peaceCount + neutralCount) && neutralCount === 0) {
+        winMsg = "🔫 ПОБЕДА МАФИИ! Город полностью перешел под контроль синдиката.";
+      } else if (neutralCount === 1 && alive.length <= 2 && mafiaCount === 0) {
+        winMsg = "🔪 ПОБЕДА МАНЬЯКА! В городе не осталось никого, кто мог бы ему помешать.";
+      }
+
+      if (winMsg) {
+        await sb.from("mafia_rooms").update({
+          status: "finished",
+          timer_end: null,
+          narrator_msg: prefixMsg + winMsg
+        }).eq("code", currentRoom.code);
+        return true;
+      }
+      return false;
+    }
+
+    // Доп. кнопки хоста (+30 сек и рестарт в лобби)
+    document.getElementById("addTimeBtn").addEventListener("click", async () => {
+      const base = currentRoom.timer_end ? Math.max(Date.now(), new Date(currentRoom.timer_end).getTime()) : Date.now();
+      await sb.from("mafia_rooms").update({
+        timer_end: new Date(base + 30 * 1000).toISOString()
+      }).eq("code", currentRoom.code);
+    });
+
+    document.getElementById("restartLobbyBtn").addEventListener("click", async () => {
+      await sb.from("mafia_players").update({
+        role_json: null,
+        is_alive: true,
+        target_id: null,
+        is_blocked: false
+      }).eq("room_code", currentRoom.code);
+
+      await sb.from("mafia_rooms").update({
+        status: "lobby",
+        phase: "day",
+        day_number: 1,
+        timer_end: null
+      }).eq("code", currentRoom.code);
+    });
+  </script>
 </body>
 </html>
