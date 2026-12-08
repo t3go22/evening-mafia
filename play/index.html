@@ -626,8 +626,9 @@
     });
 
     document.getElementById("tgShareBtn").addEventListener("click", () => {
-      const text = encodeURIComponent(`Собираю компанию в «Вечер с мафией»! Залетайте по ссылке: ${window.location.href}`);
-      window.open(`https://t.me{encodeURIComponent(window.location.href)}&text=${text}`, "_blank");
+      const url = encodeURIComponent(window.location.href);
+      const text = encodeURIComponent("Собираю компанию в «Вечер с мафией»! Залетайте по ссылке:");
+      window.open(`https://t.me{url}&text=${text}`, "_blank");
     });
 
     // Старт партии и раздача ролей
