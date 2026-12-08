@@ -1,1 +1,560 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Справочник и конструктор ролей — ВЕЧЕР С МАФИЕЙ</title>
+  <style>
+    :root {
+      --bg-color: #0d0d11;
+      --surface-color: rgba(24, 24, 30, 0.9);
+      --surface-border: rgba(255, 255, 255, 0.08);
+      --accent: #e11d48;
+      --accent-hover: #be123c;
+      --peace: #3b82f6;
+      --mafia: #ef4444;
+      --neutral: #a855f7;
+      --text-main: #f4f4f6;
+      --text-muted: #9ca3af;
+      --radius: 14px;
+    }
 
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background-color: var(--bg-color);
+      background-image: linear-gradient(to bottom, rgba(13, 13, 17, 0.86), rgba(13, 13, 17, 0.97)), url('../bg.webp');
+      background-size: cover;
+      background-attachment: fixed;
+      color: var(--text-main);
+      line-height: 1.5;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    a { color: inherit; text-decoration: none; }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      backdrop-filter: blur(12px);
+      background: rgba(13, 13, 17, 0.85);
+      border-bottom: 1px solid var(--surface-border);
+    }
+
+    .nav-container {
+      max-width: 1140px;
+      margin: 0 auto;
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 1.1rem;
+      text-transform: uppercase;
+    }
+
+    .brand-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--accent);
+      display: grid;
+      place-items: center;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      font-size: 0.92rem;
+      color: var(--text-muted);
+    }
+
+    .nav-links a:hover, .nav-links a.active { color: var(--text-main); }
+
+    .btn-header {
+      background: var(--accent);
+      color: #fff;
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-weight: 600;
+    }
+
+    main {
+      max-width: 1140px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 36px 20px 64px;
+      flex: 1;
+    }
+
+    .page-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      gap: 16px;
+      margin-bottom: 28px;
+    }
+
+    .page-header h1 { font-size: 2rem; font-weight: 800; }
+    .page-header p { color: var(--text-muted); font-size: 0.95rem; margin-top: 4px; }
+
+    /* Фильтры и кнопки паков */
+    .toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    .filters { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    .filter-btn {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--surface-border);
+      color: var(--text-muted);
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.88rem;
+      font-weight: 600;
+      transition: 0.2s;
+    }
+
+    .filter-btn.active, .filter-btn:hover {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    .pack-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    .btn-outline {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--surface-border);
+      color: var(--text-main);
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: 600;
+      transition: 0.2s;
+    }
+
+    .btn-outline:hover { background: rgba(255, 255, 255, 0.12); }
+
+    /* Сетка карточек ролей */
+    .roles-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      gap: 16px;
+      margin-bottom: 44px;
+    }
+
+    .role-card {
+      background: var(--surface-color);
+      border: 1px solid var(--surface-border);
+      border-radius: var(--radius);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+      position: relative;
+    }
+
+    .role-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .role-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 1.1rem;
+      font-weight: 700;
+    }
+
+    .role-icon {
+      font-size: 1.5rem;
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.05);
+      display: grid;
+      place-items: center;
+    }
+
+    .badge {
+      font-size: 0.75rem;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+
+    .badge-peace { background: rgba(59, 130, 246, 0.15); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.3); }
+    .badge-mafia { background: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.3); }
+    .badge-neutral { background: rgba(168, 85, 247, 0.15); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.3); }
+
+    .role-desc { font-size: 0.9rem; color: var(--text-muted); }
+
+    .role-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-top: 10px;
+      border-top: 1px solid var(--surface-border);
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .btn-delete {
+      background: none;
+      border: none;
+      color: #f87171;
+      cursor: pointer;
+      font-size: 0.8rem;
+    }
+
+    /* Конструктор ролей */
+    .builder-section {
+      display: grid;
+      grid-template-columns: 1.1fr 1fr;
+      gap: 20px;
+    }
+
+    @media (max-width: 840px) {
+      .builder-section { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background: var(--surface-color);
+      border: 1px solid var(--surface-border);
+      border-radius: var(--radius);
+      padding: 24px;
+    }
+
+    .panel h2 { font-size: 1.2rem; margin-bottom: 16px; }
+
+    .form-group { margin-bottom: 14px; }
+    .form-group label { display: block; font-size: 0.85rem; color: var(--text-muted); margin-bottom: 6px; }
+
+    .form-row {
+      display: grid;
+      grid-template-columns: 80px 1fr;
+      gap: 10px;
+    }
+
+    input, select, textarea {
+      width: 100%;
+      background: rgba(13, 13, 17, 0.9);
+      border: 1px solid var(--surface-border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 0.92rem;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .btn-submit {
+      width: 100%;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      padding: 12px;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+
+    .btn-submit:hover { background: var(--accent-hover); }
+
+    /* Пресеты */
+    .preset-item {
+      padding: 14px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--surface-border);
+      margin-bottom: 12px;
+    }
+
+    .preset-item:last-child { margin-bottom: 0; }
+    .preset-header { display: flex; justify-content: space-between; font-weight: 700; margin-bottom: 6px; }
+    .preset-roles { font-size: 0.84rem; color: var(--text-main); margin-top: 8px; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="nav-container">
+      <a href="../" class="brand">
+        <span class="brand-icon">🎭</span>
+        <span>Вечер с мафией</span>
+      </a>
+      <nav class="nav-links">
+        <a href="../">Главная</a>
+        <a href="./" class="active">Справочник ролей</a>
+        <a href="../play" class="btn-header">+ Создать комнату</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="page-header">
+      <div>
+        <h1>База ролей и конструктор</h1>
+        <p>Изучайте способности персонажей или создайте собственные карточки для своей компании.</p>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <div class="filters">
+        <button class="filter-btn active" data-filter="all">Все роли</button>
+        <button class="filter-btn" data-filter="peace">Мирные</button>
+        <button class="filter-btn" data-filter="mafia">Мафия</button>
+        <button class="filter-btn" data-filter="neutral">Нейтралы</button>
+        <button class="filter-btn" data-filter="custom">Мои карточки</button>
+      </div>
+
+      <div class="pack-actions">
+        <button class="btn-outline" id="exportBtn">⬇️ Скачать мой пак (.json)</button>
+        <label class="btn-outline" style="cursor:pointer;">
+          ⬆️ Загрузить пак (.json)
+          <input type="file" id="importInput" accept=".json" style="display:none;" />
+        </label>
+      </div>
+    </div>
+
+    <section class="roles-grid" id="rolesGrid"></section>
+
+    <section class="builder-section">
+      <!-- Конструктор новой роли -->
+      <div class="panel">
+        <h2>🛠️ Создать свою роль</h2>
+        <form id="roleForm">
+          <div class="form-row form-group">
+            <div>
+              <label>Иконка</label>
+              <input type="text" id="roleIcon" value="🃏" maxlength="4" required />
+            </div>
+            <div>
+              <label>Название роли</label>
+              <input type="text" id="roleName" placeholder="Например: Журналист или Телохранитель" required />
+            </div>
+          </div>
+
+                   <div class="form-row form-group" style="grid-template-columns: 1fr 1fr;">
+            <div>
+              <label>Фракция</label>
+              <select id="roleTeam">
+                <option value="peace">Мирные жители</option>
+                <option value="mafia">Мафия</option>
+                <option value="neutral">Нейтрал (одиночка)</option>
+              </select>
+            </div>
+            <div>
+              <label>Ночное действие (для автоведущего)</label>
+              <select id="roleAction">
+                <option value="none">Без действия (спит)</option>
+                <option value="check">Проверка игрока</option>
+                <option value="heal">Защита / Лечение</option>
+                <option value="block">Блокировка хода</option>
+                <option value="kill">Устранение игрока</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Описание способности</label>
+            <textarea id="roleDesc" rows="3" placeholder="Опишите, что делает роль ночью и как побеждает..." required></textarea>
+          </div>
+
+          <button type="submit" class="btn-submit">+ Добавить роль в колоду</button>
+        </form>
+      </div>
+
+      <!-- Готовые пресеты -->
+      <div class="panel">
+        <h2>⚖️ Готовые балансы (сетапы)</h2>
+        <div id="presetsList"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="../roles.js"></script>
+  <script>
+    const rolesGrid = document.getElementById("rolesGrid");
+    const presetsList = document.getElementById("presetsList");
+    const filterBtns = document.querySelectorAll(".filter-btn");
+    let currentFilter = "all";
+
+    const ACTION_LABELS = {
+      none: "Спит ночью",
+      check: "Ночная проверка",
+      heal: "Защита игрока",
+      block: "Блокировка хода",
+      kill: "Устранение ночью"
+    };
+
+    const TEAM_LABELS = {
+      peace: "Мирные",
+      mafia: "Мафия",
+      neutral: "Нейтрал"
+    };
+
+    function renderRoles() {
+      const customRoles = getCustomRoles().map(r => ({ ...r, isCustom: true }));
+      const all = [...DEFAULT_ROLES, ...customRoles];
+
+      const filtered = all.filter(role => {
+        if (currentFilter === "all") return true;
+        if (currentFilter === "custom") return role.isCustom;
+        return role.team === currentFilter;
+      });
+
+      rolesGrid.innerHTML = filtered.length
+        ? filtered.map(role => `
+          <article class="role-card">
+            <div>
+              <div class="role-top">
+                <div class="role-title">
+                  <span class="role-icon">${role.icon}</span>
+                  <span>${role.name}</span>
+                </div>
+                <span class="badge badge-${role.team}">${role.teamLabel}</span>
+              </div>
+              <p class="role-desc" style="margin-top:12px;">${role.description}</p>
+            </div>
+            <div class="role-footer">
+              <span>🌙 ${role.actionLabel}</span>
+              ${role.isCustom ? `<button class="btn-delete" onclick="deleteCustomRole('${role.id}')">Удалить</button>` : `<span>Базовая роль</span>`}
+            </div>
+          </article>
+        `).join("")
+        : `<p style="color:var(--text-muted);">В этой категории пока нет карточек. Создайте свою ниже!</p>`;
+    }
+
+    function renderPresets() {
+      const allMap = Object.fromEntries(getAllRoles().map(r => [r.id, r]));
+      presetsList.innerHTML = DEFAULT_PRESETS.map(preset => {
+        const list = Object.entries(preset.roles)
+          .map(([id, count]) => `${allMap[id]?.icon || "•"} ${allMap[id]?.name || id} ×${count}`)
+          .join(", ");
+        return `
+          <div class="preset-item">
+            <div class="preset-header">
+              <span>${preset.name}</span>
+              <span style="color:var(--accent);">${preset.playersCount} чел.</span>
+            </div>
+            <p style="font-size:0.84rem; color:var(--text-muted);">${preset.description}</p>
+            <div class="preset-roles"><strong>Состав:</strong> ${list}</div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    filterBtns.forEach(btn => {
+      btn.addEventListener("click", () => {
+        filterBtns.forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentFilter = btn.dataset.filter;
+        renderRoles();
+      });
+    });
+
+    document.getElementById("roleForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const team = document.getElementById("roleTeam").value;
+      const action = document.getElementById("roleAction").value;
+
+      const newRole = {
+        id: "custom_" + Date.now(),
+        name: document.getElementById("roleName").value.trim(),
+        icon: document.getElementById("roleIcon").value.trim() || "🃏",
+        team: team,
+        teamLabel: TEAM_LABELS[team],
+        nightAction: action,
+        actionLabel: ACTION_LABELS[action],
+        description: document.getElementById("roleDesc").value.trim()
+      };
+
+      const current = getCustomRoles();
+      current.push(newRole);
+      saveCustomRoles(current);
+
+      e.target.reset();
+      document.getElementById("roleIcon").value = "🃏";
+      renderRoles();
+    });
+
+    window.deleteCustomRole = function(id) {
+      const updated = getCustomRoles().filter(r => r.id !== id);
+      saveCustomRoles(updated);
+      renderRoles();
+    };
+
+    document.getElementById("exportBtn").addEventListener("click", () => {
+      const custom = getCustomRoles();
+      if (!custom.length) {
+        alert("Сначала создайте хотя бы одну кастомную роль в конструкторе ниже!");
+        return;
+      }
+      const blob = new Blob([JSON.stringify(custom, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "evening-mafia-pack.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    document.getElementById("importInput").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        try {
+          const imported = JSON.parse(event.target.result);
+          if (!Array.isArray(imported)) throw new Error();
+          const current = getCustomRoles();
+          saveCustomRoles([...current, ...imported]);
+          renderRoles();
+          alert(`Успешно загружено ролей: ${imported.length}`);
+        } catch {
+          alert("Ошибка чтения файла. Убедитесь, что это корректный JSON-пак от «Вечера с мафией».");
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    renderRoles();
+    renderPresets();
+  </script>
+</body>
+</html>
