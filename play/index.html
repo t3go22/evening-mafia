@@ -1083,8 +1083,8 @@
         }).eq("code", currentRoom.code);
         return;
       }
-    // --- ПЕРЕКЛЮЧЕНИЕ ФАЗ ХОСТОМ (ЛОГИКА АВТОВЕДУЩЕГО) ---
-    document.getElementById("nextPhaseBtn").addEventListener("click", async () => {
+
+      // --- ПЕРЕКЛЮЧЕНИЕ ФАЗ ХОСТОМ (ЛОГИКА АВТОВЕДУЩЕГО) ---
       if (currentRoom.phase === "day") {
         // Переход ко дню голосования
         await clearTargets();
