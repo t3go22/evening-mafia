@@ -333,28 +333,6 @@ const PRESETS = {
 
 let selectedPreset = 'classic';
 
-function renderRolesPreview() {
-  const preset = PRESETS[selectedPreset] || PRESETS.classic;
-  const el = document.getElementById('rolesPreview');
-  el.innerHTML = Object.entries(preset)
-    .filter(([k, v]) => k !== 'name' && v !== 'rest')
-    .map(([k, count]) => {
-      const r = ROLES[k];
-      return `<div class="role-preview-item">
-        <span class="emoji">${r.emoji}</span>
-        <span><b>${r.name}</b> × ${count}</span>
-      </div>`;
-    }).join('') + `<div class="role-preview-item">
-      <span class="emoji">👤</span><span><b>Мирные</b> — остальные</span>
-    </div>`;
-}
-
-document.getElementById('presetSelect').addEventListener('change', (e) => {
-  selectedPreset = e.target.value;
-  renderRolesPreview();
-});
-renderRolesPreview();
-
 /* --- 2. ФАЗЫ (генератор раундов) --- */
 const PHASES = [
   { id: 'lobby', title: 'Ожидание игроков', desc: 'Хост нажмёт «Начать игру»', type: 'lobby', duration: 0 },
