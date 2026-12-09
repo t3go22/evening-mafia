@@ -5,787 +5,303 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>🕵️ Мафия: Нуар</title>
 <style>
-  :root {
-    --bg: #0d0f14;
-    --card-bg: rgba(20, 24, 34, 0.88);
-    --card-hidden: #1b2030;
-    --border: #2a3040;
-
-    --mafia-red: #c53030;
-    --mafia-red-glow: #e53e3e;
-    --town-blue: #3182ce;
-    --town-blue-glow: #4299e1;
-    --sheriff-gold: #d69e2e;
-    --doctor-green: #38a169;
-    --don-purple: #805ad5;
-    --neutral-gray: #718096;
-
-    --text: #e6e8ee;
-    --muted: #8b93a7;
-
-    --night: #1a1f2e;
-    --day: #2d3748;
-  }
-
-  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, sans-serif; }
-
-  body {
-    min-height: 100vh;
-    background:
-      radial-gradient(ellipse at top, rgba(197, 48, 48, 0.08), transparent 60%),
-      linear-gradient(rgba(8, 10, 14, 0.92), rgba(8, 10, 14, 0.96)),
-      url('../bggr.webp') center / cover no-repeat fixed;
-    color: var(--text);
-    padding: 20px;
-  }
-
-  /* === HEADER === */
-  header {
-    max-width: 1400px; margin: 0 auto 20px;
-    display: flex; flex-wrap: wrap; gap: 15px;
-    justify-content: space-between; align-items: center;
-    background: var(--card-bg); padding: 15px 20px;
-    border-radius: 12px; border: 1px solid var(--border);
-    border-top: 3px solid var(--mafia-red);
-    backdrop-filter: blur(10px);
-  }
-  h1 {
-    font-size: 1.5rem; color: var(--mafia-red-glow);
-    letter-spacing: 2px; text-transform: uppercase;
-    text-shadow: 0 0 20px rgba(229, 62, 62, 0.5);
-  }
-  .controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-
-  /* === КНОПКИ === */
-  button {
-    background: #252a36; color: var(--text);
-    border: 1px solid var(--border);
-    padding: 8px 14px; border-radius: 8px;
-    font-size: 0.95rem; cursor: pointer; font-weight: 600;
-    transition: all 0.2s ease;
-  }
-  button:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.1); }
-  button:active:not(:disabled) { transform: scale(0.97); }
-  button.primary {
-    background: var(--mafia-red); border-color: var(--mafia-red);
-    color: #fff; box-shadow: 0 0 14px rgba(197, 48, 48, 0.35);
-  }
-  button.primary:hover { background: var(--mafia-red-glow); }
-  button.town {
-    background: var(--town-blue); border-color: var(--town-blue); color: #fff;
-  }
-  button.town:hover { background: var(--town-blue-glow); }
-
-  /* === ФАЗА / ТАЙМЕР === */
-  .cycle-bar {
-    max-width: 1400px; margin: 0 auto 20px;
-    background: var(--card-bg); border: 1px solid var(--border);
-    border-left: 5px solid var(--sheriff-gold);
-    border-radius: 12px; padding: 14px 20px;
-    display: flex; flex-wrap: wrap; gap: 15px;
-    justify-content: space-between; align-items: center;
-    transition: border-color 0.4s ease, box-shadow 0.4s ease;
-  }
-  .cycle-bar.is-night {
-    border-left-color: var(--don-purple);
-    box-shadow: inset 0 0 40px rgba(128, 90, 213, 0.08);
-  }
-  .cycle-bar.is-day {
-    border-left-color: var(--sheriff-gold);
-    box-shadow: inset 0 0 40px rgba(214, 158, 46, 0.08);
-  }
-  .phase-info { display: flex; flex-direction: column; gap: 4px; max-width: 620px; }
-  .phase-title { font-size: 1.2rem; font-weight: bold; }
-  .phase-title.night { color: #b794f4; }
-  .phase-title.day { color: #f6e05e; }
-  .phase-desc { font-size: 0.9rem; color: var(--muted); }
-
-  .timer-box {
-    display: flex; align-items: center; gap: 8px;
-    background: #171b24; border: 1px solid var(--border);
-    padding: 6px 12px; border-radius: 8px;
-  }
-  .timer-display {
-    font-size: 1.3rem; font-weight: bold;
-    font-variant-numeric: tabular-nums;
-    color: #68d391; min-width: 62px; text-align: center;
-  }
-  .timer-display.low { color: #fc8181; animation: pulse 1s infinite; }
-  .timer-display.paused { color: #f6e05e; }
-  @keyframes pulse { 50% { opacity: 0.5; } }
-
-  /* === СЕТКА ИГРОКОВ === */
-  .players-grid {
-    max-width: 1400px; margin: 0 auto;
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: 16px;
-  }
-  .player-card {
-    background: var(--card-bg); border: 1px solid var(--border);
-    border-radius: 14px; padding: 16px;
-    display: flex; flex-direction: column; gap: 10px;
-    position: relative; overflow: hidden;
-    transition: transform 0.25s ease, box-shadow 0.25s ease,
-                border-color 0.25s ease, opacity 0.35s ease, filter 0.35s ease;
-    backdrop-filter: blur(6px);
-  }
-  .player-card:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
-  }
-  .player-card.dead {
-    opacity: 0.45; filter: grayscale(0.9);
-    border-color: #552222; background: rgba(30, 15, 15, 0.6);
-  }
-  .player-card.dead::after {
-    content: '☠️';
-    position: absolute; inset: 0;
-    display: flex; align-items: center; justify-content: center;
-    font-size: 4rem; opacity: 0.15; pointer-events: none;
-  }
-  .player-card.me {
-    border: 2px solid var(--sheriff-gold);
-    box-shadow: 0 0 18px rgba(214, 158, 46, 0.3);
-  }
-  .player-card.mafia-revealed { border-color: var(--mafia-red); }
-  .player-card.town-revealed { border-color: var(--town-blue); }
-
-  /* шапка карточки */
-  .player-header {
-    display: flex; justify-content: space-between; align-items: center;
-    padding-bottom: 10px; border-bottom: 1px solid var(--border);
-  }
-  .player-name {
-    font-weight: bold; font-size: 1.05rem;
-    display: flex; align-items: center; gap: 6px;
-  }
-  .me-badge {
-    font-size: 0.7rem; font-weight: bold; padding: 2px 7px;
-    border-radius: 5px; background: var(--sheriff-gold); color: #000;
-  }
-
-  /* === КАРТА РОЛИ (скрытая) === */
-  .role-card {
-    position: relative; border-radius: 10px; padding: 14px;
-    text-align: center; cursor: pointer;
-    background: repeating-linear-gradient(
-      -45deg,
-      rgba(30, 35, 48, 0.85), rgba(30, 35, 48, 0.85) 10px,
-      rgba(22, 26, 36, 0.92) 10px, rgba(22, 26, 36, 0.92) 20px
-    );
-    border: 1px dashed #4a5568;
-    transition: all 0.3s ease;
-  }
-  .role-card.revealed {
-    background: linear-gradient(135deg, rgba(45, 55, 72, 0.9), rgba(26, 32, 44, 0.95));
-    border: 1px solid var(--border);
-    cursor: default;
-  }
-  .role-card.revealed.mafia {
-    border-color: var(--mafia-red);
-    box-shadow: 0 0 16px rgba(197, 48, 48, 0.3);
-  }
-  .role-card.revealed.town {
-    border-color: var(--town-blue);
-  }
-  .role-card.revealed.sheriff {
-    border-color: var(--sheriff-gold);
-    box-shadow: 0 0 16px rgba(214, 158, 46, 0.3);
-  }
-  .role-card.revealed.doctor {
-    border-color: var(--doctor-green);
-  }
-  .role-card.revealed.don {
-    border-color: var(--don-purple);
-    box-shadow: 0 0 16px rgba(128, 90, 213, 0.35);
-  }
-  .role-emoji { font-size: 2rem; margin-bottom: 4px; }
-  .role-title { font-size: 1.1rem; font-weight: bold; letter-spacing: 1px; }
-  .role-desc { font-size: 0.82rem; color: var(--muted); margin-top: 6px; line-height: 1.4; }
-  .role-locked-hint { font-size: 0.9rem; color: var(--muted); font-style: italic; }
-
-  /* === СТАТУС-ПАНЕЛЬ === */
-  .status-bar {
-    display: flex; gap: 8px; flex-wrap: wrap;
-    padding-top: 8px; border-top: 1px solid var(--border);
-  }
-  .status-pill {
-    font-size: 0.75rem; padding: 3px 8px; border-radius: 6px;
-    background: #252a36; border: 1px solid var(--border);
-    color: var(--muted);
-  }
-  .status-pill.alive { color: #9ae6b4; border-color: #2f855a; }
-  .status-pill.dead { color: #feb2b2; border-color: #742a2a; }
-  .status-pill.speaking { color: #f6e05e; border-color: #744210; }
-
-  /* === КНОПКА ГОЛОСА === */
-  .vote-btn {
-    width: 100%; margin-top: 6px; padding: 8px;
-    background: #2d3748; border: 1px solid #4a5568;
-    color: #e2e8f0;
-  }
-  .vote-btn:hover { background: #4a5568; }
-  .vote-btn.my-choice {
-    background: #742a2a; border-color: var(--mafia-red-glow);
-    color: #fed7d7;
-    box-shadow: 0 0 10px rgba(229, 62, 62, 0.35);
-  }
-
-  /* === ТОСТЫ === */
-  .toast-container {
-    position: fixed; top: 50%; left: 50%;
-    transform: translate(-50%, -50%);
-    z-index: 10000; display: flex; flex-direction: column;
-    align-items: center; gap: 12px;
-    width: 90%; max-width: 480px; pointer-events: none;
-  }
-  .game-toast {
-    width: 100%;
-    background: rgba(17, 22, 32, 0.97);
-    border: 2px solid var(--sheriff-gold);
-    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.9), 0 0 25px rgba(214, 158, 46, 0.35);
-    color: #fff; padding: 18px 22px; border-radius: 14px;
-    font-size: 1.08rem; font-weight: 500; text-align: center;
-    line-height: 1.45; backdrop-filter: blur(10px);
-    pointer-events: auto; cursor: pointer;
-    animation: toastPopCenter 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-    transition: opacity 0.35s ease, transform 0.35s ease;
-  }
-  .game-toast.mafia { border-color: var(--mafia-red); box-shadow: 0 20px 50px rgba(0,0,0,.9), 0 0 25px rgba(197,48,48,.4); }
-  .game-toast.town { border-color: var(--town-blue); box-shadow: 0 20px 50px rgba(0,0,0,.9), 0 0 25px rgba(49,130,206,.4); }
-  .game-toast.hiding { opacity: 0; transform: scale(0.9); }
-  @keyframes toastPopCenter {
-    from { opacity: 0; transform: scale(0.85); }
-    to { opacity: 1; transform: scale(1); }
-  }
-
-  /* === ЛОББИ === */
-  .lobby-overlay {
-    position: fixed; inset: 0; background: rgba(8, 10, 14, 0.97);
-    display: flex; align-items: center; justify-content: center;
-    z-index: 1000; padding: 20px;
-  }
-  .lobby-box {
-    background: var(--card-bg); border: 1px solid var(--border);
-    border-top: 4px solid var(--mafia-red);
-    border-radius: 14px; padding: 28px;
-    max-width: 440px; width: 100%;
-    display: flex; flex-direction: column; gap: 14px; text-align: center;
-    backdrop-filter: blur(10px);
-  }
-  .lobby-box h2 {
-    color: var(--mafia-red-glow); font-size: 1.6rem;
-    letter-spacing: 2px; text-transform: uppercase;
-  }
-  .lobby-box input, .lobby-box select {
-    width: 100%; padding: 11px 14px; font-size: 1rem;
-    background: #14171f; color: var(--text);
-    border: 1px solid #4a5568; border-radius: 8px; outline: none;
-  }
-  .lobby-box input:focus, .lobby-box select:focus { border-color: var(--mafia-red); }
-  .lobby-divider { color: var(--muted); font-size: 0.85rem; margin: 4px 0; }
-  .join-row { display: flex; gap: 8px; }
-  .join-row input {
-    text-transform: uppercase; letter-spacing: 2px;
-    text-align: center; font-weight: bold;
-  }
-
-  /* === СЕТКА РОЛЕЙ (в лобби) === */
-  .roles-preview {
-    display: grid; grid-template-columns: repeat(2, 1fr);
-    gap: 8px; margin-top: 6px;
-  }
-  .role-preview-item {
-    background: #14171f; border: 1px solid var(--border);
-    border-radius: 8px; padding: 8px 10px;
-    font-size: 0.82rem; text-align: left;
-    display: flex; align-items: center; gap: 8px;
-  }
-  .role-preview-item .emoji { font-size: 1.2rem; }
-
-  /* Адаптив */
-  @media (max-width: 600px) {
-    body { padding: 12px; }
-    header { padding: 12px; }
-    h1 { font-size: 1.1rem; }
-    .players-grid { grid-template-columns: 1fr; }
-    .roles-preview { grid-template-columns: 1fr; }
-  }
-  /* ============================================================
-   КРУГЛЫЙ СТОЛ
-   ============================================================ */
-.table-wrap {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 20px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
+:root {
+  --bg: #09090b;
+  --panel-bg: #121216;
+  --panel-border: #27272a;
+  --text-main: #f4f4f5;
+  --text-muted: #a1a1aa;
+  --accent-red: #e11d48;
+  --accent-red-hover: #be123c;
+  --accent-cyan: #06b6d4;
+  --accent-cyan-bg: rgba(6, 182, 212, 0.1);
+  --alive-green: #22c55e;
+  --font-main: 'Inter', 'Segoe UI', sans-serif;
 }
 
-.round-table {
-  position: relative;
-  width: 100%;
-  max-width: 820px;
-  aspect-ratio: 1 / 1;
-  border-radius: 50%;
+* { box-sizing: border-box; margin: 0; padding: 0; font-family: var(--font-main); }
+body { background-color: var(--bg); color: var(--text-main); min-height: 100vh; padding: 20px; overflow-x: hidden; }
 
-  /* Нуарный стол: тёмное дерево + подсветка из центра */
-  background:
-    radial-gradient(circle at center,
-      rgba(197, 48, 48, 0.10) 0%,
-      rgba(20, 24, 34, 0.85) 45%,
-      rgba(12, 14, 20, 0.95) 75%),
-    repeating-conic-gradient(
-      from 0deg,
-      rgba(255,255,255,0.015) 0deg 2deg,
-      transparent 2deg 4deg
-    );
-  border: 3px solid #2a3040;
-  box-shadow:
-    0 0 0 8px rgba(197, 48, 48, 0.08),
-    0 0 60px rgba(0, 0, 0, 0.8),
-    inset 0 0 80px rgba(0, 0, 0, 0.6);
-  transition: border-color 0.5s ease, box-shadow 0.5s ease;
+/* === ВЕРХНЯЯ ПАНЕЛЬ === */
+.top-bar {
+  display: flex; justify-content: space-between; align-items: center;
+  background: #000; border: 1px solid var(--panel-border); border-radius: 12px;
+  padding: 12px 24px; margin-bottom: 24px;
 }
+.logo-area { display: flex; align-items: center; gap: 12px; }
+.logo-icon { background: var(--accent-red); color: #fff; padding: 6px 10px; border-radius: 8px; font-weight: bold; font-size: 1.2rem; }
+.logo-text { font-size: 1.1rem; font-weight: 800; letter-spacing: 1px; }
+.room-info { font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; margin-left: 10px; line-height: 1.4; }
+.room-info b { color: #fff; display: block; }
 
-/* Ночная подсветка стола */
-.round-table.is-night {
-  border-color: #805ad5;
-  box-shadow:
-    0 0 0 8px rgba(128, 90, 213, 0.10),
-    0 0 80px rgba(128, 90, 213, 0.25),
-    inset 0 0 100px rgba(30, 20, 60, 0.7);
+.phase-center {
+  display: flex; align-items: center; gap: 8px;
+  background: rgba(225, 29, 72, 0.1); border: 1px solid var(--accent-red);
+  padding: 8px 16px; border-radius: 20px; color: #fb7185; font-weight: 600; font-size: 0.9rem;
 }
+.phase-center .timer { font-variant-numeric: tabular-nums; color: #fb7185; }
 
-/* Дневная подсветка стола */
-.round-table.is-day {
-  border-color: #d69e2e;
-  box-shadow:
-    0 0 0 8px rgba(214, 158, 46, 0.10),
-    0 0 80px rgba(214, 158, 46, 0.20),
-    inset 0 0 100px rgba(60, 45, 10, 0.5);
+.top-right { display: flex; align-items: center; gap: 12px; }
+.role-badge {
+  display: flex; align-items: center; gap: 8px; background: #18181b;
+  border: 1px solid var(--panel-border); padding: 6px 14px; border-radius: 8px;
+  font-size: 0.8rem; text-transform: uppercase; color: var(--text-muted);
+}
+.role-badge b { color: var(--accent-red); font-size: 0.9rem; }
+
+/* === ОСНОВНАЯ СЕТКА === */
+.main-layout {
+  display: grid; grid-template-columns: 1fr 360px; gap: 24px; max-width: 1400px; margin: 0 auto;
 }
 
-/* === ЦЕНТР: ВЕДУЩИЙ === */
-.table-center {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 34%;
-  aspect-ratio: 1 / 1;
-  border-radius: 50%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
+/* === ЛЕВАЯ ЧАСТЬ (ИГРОКИ) === */
+.game-area { display: flex; flex-direction: column; gap: 20px; }
+.header-title h2 { font-size: 0.8rem; color: var(--accent-red); text-transform: uppercase; font-weight: 700; margin-bottom: 8px; }
+.header-title h1 { font-size: 2.5rem; font-weight: 800; margin-bottom: 8px; }
+.header-title p { color: var(--text-muted); font-size: 1rem; }
 
-  background: radial-gradient(circle,
-    rgba(30, 35, 48, 0.95) 0%,
-    rgba(18, 20, 28, 0.98) 70%);
-  border: 2px solid #4a5568;
-  box-shadow:
-    0 0 30px rgba(0, 0, 0, 0.7),
-    inset 0 0 40px rgba(0, 0, 0, 0.5);
-  z-index: 5;
+.status-pills { display: flex; justify-content: flex-end; gap: 10px; margin-top: -40px; }
+.pill { background: #18181b; padding: 6px 12px; border-radius: 6px; font-size: 0.8rem; font-weight: 600; color: var(--text-muted); border: 1px solid var(--panel-border); }
+.pill b { color: #fff; }
+
+/* Сетка карточек */
+.players-grid {
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px;
 }
 
-.host-avatar {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
+/* Карточка игрока */
+.p-card {
+  background: var(--panel-bg); border: 1px solid var(--panel-border); border-radius: 12px;
+  overflow: hidden; position: relative; display: flex; flex-direction: column;
+  transition: all 0.2s ease;
 }
+.p-card.me { border-color: #52525b; }
+.p-card.dead { opacity: 0.5; filter: grayscale(1); }
+.p-card.target { border: 2px solid var(--accent-red); box-shadow: 0 0 15px rgba(225, 29, 72, 0.3); }
+.p-card.speaking { border: 2px solid var(--accent-cyan); box-shadow: 0 0 15px rgba(6, 182, 212, 0.3); }
 
-.host-video-placeholder {
-  width: 70px;
-  height: 70px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, #2d3748, #1a202c);
-  border: 2px solid #d69e2e;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 2rem;
-  box-shadow: 0 0 20px rgba(214, 158, 46, 0.3);
+/* ВИДЕО / АВАТАРКА */
+.p-video-wrap {
+  position: relative; width: 100%; aspect-ratio: 3/4; background: #1f1f22;
+  display: flex; align-items: center; justify-content: center; overflow: hidden;
 }
+.p-video-wrap video { width: 100%; height: 100%; object-fit: cover; }
+.video-placeholder { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 10px; font-size: 0.8rem; color: var(--text-muted); z-index: 1; }
+.p-video-wrap video:not([src=""]) + .video-placeholder { display: none; } /* Прячем заглушку, если есть видео */
 
-.host-name {
-  font-size: 0.85rem;
-  font-weight: bold;
-  color: #f6e05e;
-  text-align: center;
-  max-width: 120px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+/* Бейджи на карточке */
+.badge-num { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,0.6); padding: 2px 6px; border-radius: 4px; font-size: 0.7rem; font-weight: bold; }
+.badge-you { position: absolute; top: 8px; right: 8px; background: rgba(255,255,255,0.2); padding: 2px 6px; border-radius: 4px; font-size: 0.7rem; }
+.badge-speaking { position: absolute; top: 8px; right: 8px; background: var(--accent-cyan); color: #000; padding: 2px 6px; border-radius: 4px; font-size: 0.7rem; font-weight: bold; }
+.badge-target { position: absolute; top: 8px; right: 8px; background: rgba(225, 29, 72, 0.2); color: var(--accent-red); border: 1px solid var(--accent-red); padding: 2px 6px; border-radius: 4px; font-size: 0.7rem; font-weight: bold; }
 
-.host-badge {
-  font-size: 0.65rem;
-  font-weight: bold;
-  padding: 2px 8px;
-  border-radius: 4px;
-  background: #d69e2e;
-  color: #000;
-  letter-spacing: 1px;
-}
+/* Низ карточки */
+.p-info { padding: 12px; background: linear-gradient(to top, #121216 80%, transparent); }
+.p-name { font-weight: 700; font-size: 1rem; margin-bottom: 4px; display: flex; justify-content: space-between; align-items: center; }
+.p-status { font-size: 0.75rem; display: flex; align-items: center; gap: 6px; color: var(--text-muted); }
+.p-status.alive { color: var(--alive-green); }
+.p-status.dead { color: var(--accent-red); }
+.dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 
-.table-logo {
-  font-size: 0.75rem;
-  color: #4a5568;
-  letter-spacing: 3px;
-  margin-top: 4px;
+/* Кнопки действий на карточке (для ночи/голосования) */
+.p-actions { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.p-btn {
+  width: 100%; padding: 6px; border-radius: 6px; border: 1px solid transparent;
+  font-size: 0.8rem; font-weight: 600; cursor: pointer; transition: 0.2s; text-align: center;
 }
+.p-btn.red { background: rgba(225, 29, 72, 0.1); color: var(--accent-red); border-color: rgba(225, 29, 72, 0.3); }
+.p-btn.red:hover { background: var(--accent-red); color: #fff; }
+.p-btn.cyan { background: rgba(6, 182, 212, 0.1); color: var(--accent-cyan); border-color: rgba(6, 182, 212, 0.3); }
+.p-btn.cyan:hover { background: var(--accent-cyan); color: #000; }
+.p-btn.green { background: rgba(34, 197, 94, 0.1); color: #4ade80; border-color: rgba(34, 197, 94, 0.3); }
+.p-btn.green:hover { background: #22c55e; color: #000; }
 
-/* === МЕСТА ИГРОКОВ (по кругу) === */
-#seatsContainer {
-  position: absolute;
-  inset: 0;
-}
+/* Нижняя панель этапов */
+.round-flow { display: flex; align-items: center; gap: 12px; background: #18181b; padding: 12px 20px; border-radius: 10px; border: 1px solid var(--panel-border); font-size: 0.85rem; }
+.round-step { color: var(--text-muted); }
+.round-step.active { color: var(--accent-red); font-weight: bold; display: flex; align-items: center; gap: 8px; }
+.round-step.active::before { content: ''; width: 8px; height: 8px; background: var(--accent-red); border-radius: 50%; }
 
-.seat {
-  position: absolute;
-  /* left/top задаются через JS */
-  transform: translate(-50%, -50%);
-  width: 130px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  transition: transform 0.3s ease, opacity 0.4s ease, filter 0.4s ease;
-}
+/* === ПРАВАЯ ПАНЕЛЬ (ЧАТ И ДЕЙСТВИЯ) === */
+.side-panel { display: flex; flex-direction: column; gap: 20px; }
+.widget { background: var(--panel-bg); border: 1px solid var(--panel-border); border-radius: 12px; padding: 16px; }
+.widget-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+.widget-title { font-size: 1rem; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+.widget-badge { font-size: 0.65rem; background: #27272a; color: var(--text-muted); padding: 4px 8px; border-radius: 4px; font-weight: bold; }
+.widget-badge.red { background: rgba(225, 29, 72, 0.1); color: var(--accent-red); }
 
-.seat:hover {
-  transform: translate(-50%, -50%) scale(1.08);
-  z-index: 10;
-}
+/* Чат */
+.chat-tabs { display: flex; gap: 10px; border-bottom: 1px solid var(--panel-border); margin-bottom: 12px; }
+.chat-tab { padding: 8px 12px; font-size: 0.85rem; color: var(--text-muted); cursor: pointer; border-bottom: 2px solid transparent; }
+.chat-tab.active { color: #fff; border-bottom-color: var(--accent-red); }
+.chat-box { height: 250px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; margin-bottom: 12px; }
+.chat-msg { font-size: 0.85rem; line-height: 1.4; }
+.chat-msg .author { font-weight: bold; color: #fff; margin-bottom: 2px; display: flex; justify-content: space-between; }
+.chat-msg .author span { color: var(--text-muted); font-weight: normal; font-size: 0.75rem; }
+.chat-msg .text { color: var(--text-muted); }
+.chat-input-wrap { display: flex; gap: 8px; }
+.chat-input-wrap input { flex: 1; background: #18181b; border: 1px solid var(--panel-border); border-radius: 8px; padding: 10px; color: #fff; outline: none; }
+.chat-input-wrap input:focus { border-color: #52525b; }
+.chat-input-wrap button { background: #27272a; border: none; color: #fff; padding: 0 16px; border-radius: 8px; cursor: pointer; }
 
-/* Видео-квадрат (заглушка) */
-.seat-video {
-  position: relative;
-  width: 110px;
-  height: 110px;
-  border-radius: 16px;
-  overflow: hidden;
-  background: linear-gradient(135deg, #1b2030, #12141a);
-  border: 2px solid #2a3040;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: border-color 0.3s ease, box-shadow 0.3s ease;
-}
+/* Ночные действия */
+.action-widget { border-color: rgba(225, 29, 72, 0.3); }
+.action-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+.action-item { display: flex; justify-content: space-between; align-items: center; background: #18181b; padding: 10px; border-radius: 8px; border: 1px solid var(--panel-border); }
+.action-item.selected { border-color: var(--accent-red); background: rgba(225, 29, 72, 0.05); }
+.action-item .name { font-weight: 600; font-size: 0.9rem; }
+.action-item .role { font-size: 0.7rem; color: var(--accent-red); margin-top: 2px; }
+.action-item .status { font-size: 0.65rem; color: var(--text-muted); text-transform: uppercase; }
 
-.seat-video video {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
+.btn-confirm { width: 100%; padding: 12px; background: var(--accent-red); color: #fff; border: none; border-radius: 8px; font-weight: bold; font-size: 1rem; cursor: pointer; display: flex; justify-content: center; align-items: center; gap: 8px; }
+.btn-confirm:hover { background: var(--accent-red-hover); }
 
-.seat-avatar-placeholder {
-  font-size: 2.5rem;
-  opacity: 0.6;
-}
+/* Подвал */
+.footer-bar { display: flex; justify-content: space-between; align-items: center; margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--panel-border); font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; }
+.leave-btn { color: #fff; cursor: pointer; display: flex; align-items: center; gap: 6px; }
+.leave-btn:hover { color: var(--accent-red); }
 
-/* Статусы места */
-.seat.me .seat-video {
-  border-color: #d69e2e;
-  box-shadow: 0 0 18px rgba(214, 158, 46, 0.4);
-}
+/* Лобби (оставляем как было, но чуть темнее) */
+.lobby-overlay { position: fixed; inset: 0; background: rgba(9, 9, 11, 0.95); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
+.lobby-box { background: var(--panel-bg); border: 1px solid var(--panel-border); border-radius: 14px; padding: 28px; max-width: 420px; width: 100%; display: flex; flex-direction: column; gap: 14px; text-align: center; }
+.lobby-box h2 { color: var(--accent-red); font-size: 1.5rem; margin-bottom: 10px; }
+.lobby-box input, .lobby-box select { width: 100%; padding: 12px; background: #18181b; border: 1px solid var(--panel-border); border-radius: 8px; color: #fff; outline: none; }
+.lobby-box button.primary { background: var(--accent-red); color: #fff; padding: 12px; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; }
 
-.seat.dead {
-  opacity: 0.45;
-  filter: grayscale(1);
-}
-
-.seat.dead .seat-video {
-  border-color: #552222;
-}
-
-.seat.speaking .seat-video {
-  border-color: #f6e05e;
-  box-shadow: 0 0 22px rgba(246, 224, 94, 0.5);
-  animation: seatPulse 1.5s infinite;
-}
-
-@keyframes seatPulse {
-  0%, 100% { box-shadow: 0 0 22px rgba(246, 224, 94, 0.5); }
-  50% { box-shadow: 0 0 32px rgba(246, 224, 94, 0.8); }
-}
-
-.seat.mafia .seat-video {
-  border-color: #c53030;
-}
-
-.seat.sheriff .seat-video {
-  border-color: #d69e2e;
-}
-
-.seat.doctor .seat-video {
-  border-color: #38a169;
-}
-
-.seat.don .seat-video {
-  border-color: #805ad5;
-}
-
-/* Имя под видео */
-.seat-name {
-  font-size: 0.82rem;
-  font-weight: bold;
-  color: var(--text);
-  text-align: center;
-  max-width: 120px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Иконка роли на видео (для себя) */
-.seat-role-badge {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  font-size: 0.9rem;
-  background: rgba(0, 0, 0, 0.7);
-  border-radius: 6px;
-  padding: 2px 5px;
-  border: 1px solid rgba(255,255,255,0.2);
-}
-
-/* Иконка микрофона (заглушка, потом WebRTC) */
-.seat-mic {
-  position: absolute;
-  bottom: 4px;
-  right: 4px;
-  font-size: 0.8rem;
-  background: rgba(0, 0, 0, 0.7);
-  border-radius: 6px;
-  padding: 2px 5px;
-}
-
-.seat-mic.muted { color: #fc8181; }
-.seat-mic.unmuted { color: #68d391; }
-
-/* Кнопка голосования под местом */
-.seat-vote-btn {
-  font-size: 0.7rem;
-  padding: 3px 8px;
-  border-radius: 6px;
-  background: #2d3748;
-  border: 1px solid #4a5568;
-  color: #e2e8f0;
-  cursor: pointer;
-  font-weight: bold;
-  opacity: 0;
-  transform: translateY(-4px);
-  transition: opacity 0.2s ease, transform 0.2s ease, background 0.2s ease;
-  pointer-events: none;
-}
-
-.seat.votable .seat-vote-btn {
-  opacity: 1;
-  transform: translateY(0);
-  pointer-events: auto;
-}
-
-.seat-vote-btn:hover {
-  background: #4a5568;
-}
-
-.seat-vote-btn.my-choice {
-  background: #742a2a;
-  border-color: #e53e3e;
-  color: #fed7d7;
-  box-shadow: 0 0 10px rgba(229, 62, 62, 0.35);
-}
-
-/* Бейдж голосов (сколько человек проголосовало за этого игрока) */
-.seat-votes {
-  position: absolute;
-  top: -6px;
-  left: -6px;
-  background: #c53030;
-  color: #fff;
-  font-size: 0.72rem;
-  font-weight: bold;
-  padding: 2px 7px;
-  border-radius: 10px;
-  border: 2px solid #0d0f14;
-  box-shadow: 0 0 10px rgba(197, 48, 48, 0.6);
-}
-
-/* === АДАПТИВ === */
-@media (max-width: 900px) {
-  .seat { width: 100px; }
-  .seat-video { width: 80px; height: 80px; border-radius: 12px; }
-  .seat-avatar-placeholder { font-size: 1.8rem; }
-  .seat-name { font-size: 0.72rem; }
-  .host-video-placeholder { width: 50px; height: 50px; font-size: 1.4rem; }
-  .host-name { font-size: 0.72rem; }
-  .table-logo { font-size: 0.6rem; }
-}
-
-@media (max-width: 550px) {
-  .seat { width: 80px; }
-  .seat-video { width: 62px; height: 62px; border-radius: 10px; }
-  .seat-avatar-placeholder { font-size: 1.4rem; }
-  .seat-name { font-size: 0.65rem; max-width: 80px; }
-  .host-video-placeholder { width: 42px; height: 42px; font-size: 1.2rem; }
-  .table-logo { display: none; }
-}
-  .seat-speaker-timer {
-  position: absolute;
-  top: 4px;
-  left: 4px;
-  font-size: 0.75rem;
-  font-weight: bold;
-  background: rgba(246, 224, 94, 0.9);
-  color: #000;
-  padding: 2px 6px;
-  border-radius: 6px;
-  box-shadow: 0 0 10px rgba(246, 224, 94, 0.6);
-}
-  /* Кнопка «Завершить речь» */
-.seat-finish-btn {
-  font-size: 0.7rem;
-  padding: 4px 10px;
-  border-radius: 6px;
-  background: #2f855a;
-  border: 1px solid #38a169;
-  color: #fff;
-  cursor: pointer;
-  font-weight: bold;
-  opacity: 0;
-  transform: translateY(-4px);
-  transition: opacity 0.2s ease, transform 0.2s ease, background 0.2s ease;
-  pointer-events: none;
-}
-.seat.finishable .seat-finish-btn {
-  opacity: 1;
-  transform: translateY(0);
-  pointer-events: auto;
-}
-.seat-finish-btn:hover { background: #38a169; }
-
-/* Ночные кнопки (убить/спасти/проверить) */
-.seat-night-btn {
-  font-size: 0.7rem;
-  padding: 4px 10px;
-  border-radius: 6px;
-  background: #742a2a;
-  border: 1px solid #c53030;
-  color: #fed7d7;
-  cursor: pointer;
-  font-weight: bold;
-  opacity: 0;
-  transform: translateY(-4px);
-  transition: opacity 0.2s ease, transform 0.2s ease, background 0.2s ease;
-  pointer-events: none;
-}
-.seat.nightable .seat-night-btn {
-  opacity: 1;
-  transform: translateY(0);
-  pointer-events: auto;
-}
-.seat-night-btn.doctor { background: #22543d; border-color: #38a169; color: #c6f6d5; }
-.seat-night-btn.sheriff { background: #744210; border-color: #d69e2e; color: #fefcbf; }
-.seat-night-btn:hover { filter: brightness(1.15); }
-
-/* Отметка выбора ночью */
-.seat.selected-night .seat-video {
-  border-color: #f6e05e;
-  box-shadow: 0 0 18px rgba(246, 224, 94, 0.6);
-}
+/* Тост */
+.toast-container { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); z-index: 10000; display: flex; flex-direction: column; gap: 10px; }
+.game-toast { background: #fff; color: #000; padding: 12px 24px; border-radius: 8px; font-weight: bold; animation: slideDown 0.3s ease; }
+@keyframes slideDown { from { transform: translateY(-20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
 </style>
 </head>
 <body>
 
-<div id="toastContainer" class="toast-container"></div>
+<body>
+  <div id="toastContainer" class="toast-container"></div>
 
-<!-- === ЛОББИ === -->
-<div class="lobby-overlay" id="lobbyOverlay">
-  <div class="lobby-box">
-    <h2>🕵️ Мафия: Нуар</h2>
-    <p style="color: var(--muted); font-size: 0.9rem;">
-      Введи ник, создай комнату или войди по коду
-    </p>
-
-    <input type="text" id="nickInput" placeholder="Твой никнейм" maxlength="18" />
-
-    <select id="presetSelect">
-      <option value="classic">🕵️ Классика (Мафия, Дон, Шериф, Доктор, Мирные)</option>
-      <option value="advanced">🎭 Продвинутая (Маньяк, Любовница, Путана)</option>
-      <option value="custom">🛠 Мой пак ролей</option>
-    </select>
-
-    <div class="roles-preview" id="rolesPreview"></div>
-
-    <button class="primary" style="padding: 12px;" onclick="createRoom()">
-      🚀 Создать комнату
-    </button>
-
-    <div class="lobby-divider">— ИЛИ ВОЙТИ —</div>
-
-    <div class="join-row">
-      <input type="text" id="roomCodeInput" placeholder="КОД" maxlength="6" />
-      <button class="town" style="white-space: nowrap;" onclick="joinRoom()">
-        Войти →
-      </button>
-    </div>
-  </div>
-</div>
-
-<!-- === HEADER === -->
-<header>
-  <h1 onclick="leaveRoom()" style="cursor: pointer;" title="Выйти">
-    🕵️ Мафия: Нуар
-  </h1>
-  <div class="controls">
-    <div class="room-badge" id="roomBadge" onclick="copyInviteLink()">
-      📋 Код: ----
-    </div>
-    <div class="seats-badge" id="seatsCounter">Игроков: 0</div>
-    <button class="primary host-only" onclick="startGame()">🎲 Начать игру</button>
-    <button class="secondary host-only" onclick="fillWithBots()">🤖 +Боты</button>
-  </div>
-</header>
-
-<!-- === ФАЗА === -->
-<div class="cycle-bar" id="cycleBar">
-  <div class="phase-info">
-    <div class="phase-title" id="phaseTitle">Ожидание игроков</div>
-    <div class="phase-desc" id="phaseDesc">Хост нажмёт «Начать игру», когда все зайдут</div>
-  </div>
-  <div class="phase-controls">
-    <div class="timer-box">
-      <span class="timer-display" id="timerDisplay">--:--</span>
-      <button class="secondary" onclick="startOrResetTimer()">▶ Ход</button>
-      <button class="secondary" onclick="nextPhase()">⏭ Дальше</button>
-    </div>
-  </div>
-</div>
-
-<!-- === ИГРОКИ === -->
-<!-- === КРУГЛЫЙ СТОЛ === -->
-<div class="table-wrap">
-  <div class="round-table" id="roundTable">
-    <div class="table-center">
-      <div class="host-avatar" id="hostAvatar">
-        <div class="host-video-placeholder">🎩</div>
-        <div class="host-name" id="hostName">Ведущий</div>
-        <div class="host-badge">ХОСТ</div>
+  <!-- ЛОББИ (оставляем) -->
+  <div class="lobby-overlay" id="lobbyOverlay">
+    <div class="lobby-box">
+      <h2>🕵️ Мафия: Нуар</h2>
+      <p style="color: var(--text-muted); font-size: 0.9rem;">Введи ник, создай комнату или войди по коду</p>
+      <input type="text" id="nickInput" placeholder="Твой никнейм" maxlength="18" />
+      <select id="presetSelect">
+        <option value="classic">🕵️ Классика (Мафия, Дон, Шериф, Доктор, Мирные)</option>
+        <option value="advanced">🎭 Продвинутая (Маньяк, Любовница)</option>
+      </select>
+      <button class="primary" onclick="createRoom()">🚀 Создать комнату</button>
+      <div class="lobby-divider">— ИЛИ ВОЙТИ —</div>
+      <div class="join-row">
+        <input type="text" id="roomCodeInput" placeholder="КОД" maxlength="6" style="text-transform: uppercase;" />
+        <button class="primary" onclick="joinRoom()">Войти →</button>
       </div>
-      <div class="table-logo">🕵️ МАФИЯ</div>
     </div>
-    <div id="seatsContainer"></div>
   </div>
-</div>
+
+  <!-- ВЕРХНЯЯ ПАНЕЛЬ -->
+  <header class="top-bar">
+    <div class="logo-area">
+      <div class="logo-icon">👁️</div>
+      <div>
+        <div class="logo-text">BLACKOUT</div>
+        <div class="room-info">ПРИВАТНАЯ ИГРА<br><b id="roomBadge">#----</b></div>
+      </div>
+    </div>
+    
+    <div class="phase-center">
+      <span id="phaseTitle">Night 1 · Ход мафии</span>
+      <span class="timer" id="timerDisplay">00:00</span>
+    </div>
+
+    <div class="top-right">
+      <div class="role-badge">ТВОЯ РОЛЬ<br><b id="myRoleDisplay">Мирный</b></div>
+      <button class="primary host-only" onclick="startGame()" style="padding: 8px 16px; font-size: 0.8rem; background: var(--accent-red); border: none; border-radius: 6px; color: #fff; cursor: pointer;">▶ Начать игру</button>
+      <button class="primary host-only" onclick="fillWithBots()" style="padding: 8px 16px; font-size: 0.8rem; background: #27272a; border: 1px solid #52525b; border-radius: 6px; color: #fff; cursor: pointer;">🤖 Боты</button>
+    </div>
+  </header>
+
+  <!-- ОСНОВНАЯ СЕТКА -->
+  <main class="main-layout">
+    
+    <!-- ЛЕВАЯ ЧАСТЬ -->
+    <div class="game-area">
+      <div class="header-title">
+        <h2>LIVE GAME / КОМНАТА <span id="roomCodeTitle">----</span></h2>
+        <h1>Стол</h1>
+        <p id="phaseDesc">Обсудите, кого мафия устранит до рассвета.</p>
+      </div>
+
+      <div class="status-pills">
+        <div class="pill"><b id="aliveCount">0</b> ЖИВЫХ</div>
+        <div class="pill"><b id="deadCount">0</b> ИЗГНАННЫХ</div>
+      </div>
+
+      <!-- Сетка с игроками -->
+      <div class="players-grid" id="playersGrid">
+        <!-- Карточки генерируются через JS -->
+      </div>
+
+      <!-- Нижняя панель этапов -->
+      <div class="round-flow">
+        <span>ЭТАПЫ:</span>
+        <div class="round-step active" id="step-1">01 Ночь 1</div>
+        <div class="round-step" id="step-2">02 День</div>
+        <div class="round-step" id="step-3">03 Голосование</div>
+        <div style="margin-left: auto; color: var(--text-muted); font-size: 0.75rem;">Ночные действия скрыты от города.</div>
+      </div>
+    </div>
+
+    <!-- ПРАВАЯ ПАНЕЛЬ -->
+    <aside class="side-panel">
+      
+      <!-- ЧАТ -->
+      <div class="widget">
+        <div class="widget-header">
+          <div class="widget-title">💬 Городской чат</div>
+          <div class="widget-badge">ТОЛЬКО ЧТЕНИЕ</div>
+        </div>
+        <div class="chat-tabs">
+          <div class="chat-tab active">Площадь</div>
+          <div class="chat-tab">🔪 Мафия</div>
+        </div>
+        <div class="chat-box" id="chatBox">
+          <div class="chat-msg">
+            <div class="author">Система <span>21:00</span></div>
+            <div class="text">Добро пожаловать в игру. Ночь опускается на город.</div>
+          </div>
+        </div>
+        <div class="chat-input-wrap">
+          <input type="text" placeholder="Написать сообщение..." id="chatInput" onkeypress="if(event.key === 'Enter') sendChatMessage()">
+          <button onclick="sendChatMessage()">→</button>
+        </div>
+      </div>
+
+      <!-- НОЧНЫЕ ДЕЙСТВИЯ -->
+      <div class="widget action-widget">
+        <div class="widget-header">
+          <div class="widget-title" style="color: var(--accent-red);">🔪 Ночное действие</div>
+          <div class="widget-badge red">ТОЛЬКО МАФИЯ</div>
+        </div>
+        <p style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 12px;">Выберите игрока, которого хотите устранить.</p>
+        
+        <div class="action-list" id="actionList">
+          <!-- Сюда падают выбранные цели -->
+          <div style="text-align: center; color: var(--text-muted); font-size: 0.8rem; padding: 20px 0;">Выберите цель на столе</div>
+        </div>
+        
+        <button class="btn-confirm" onclick="confirmNightAction()">Подтвердить выбор →</button>
+        <div style="font-size: 0.7rem; color: var(--text-muted); text-align: center; margin-top: 10px;">Вы можете изменить выбор до конца таймера.</div>
+      </div>
+
+    </aside>
+  </main>
+
+  <!-- ПОДВАЛ -->
+  <footer class="footer-bar">
+    <div>🟢 ПОДКЛЮЧЕНО · 26 ms</div>
+    <div>BLACKOUT / ПРИВАТНЫЙ МАТЧ</div>
+    <div class="leave-btn" onclick="leaveRoom()">🚪 Выйти из комнаты</div>
+  </footer>
 
 <script>
 /* ============================================================
@@ -1194,21 +710,135 @@ function escapeHtml(str) {
 }
 
 /* --- 7. РЕНДЕР --- */
+// Рендер всего стола
 function renderAll() {
   if (!roomData) return;
   const players = getSortedPlayers();
   const phase = PHASES[roomData.phaseIdx || 0];
 
-  const aliveCount = players.filter(p => p.alive).length;
-  document.getElementById('seatsCounter').textContent =
-    `Игроков: ${players.length} | Живых: ${aliveCount}`;
-
+  // Заголовки
+  document.getElementById('roomBadge').textContent = `#${roomCode}`;
+  document.getElementById('roomCodeTitle').textContent = roomCode;
+  
   document.getElementById('phaseTitle').textContent = phase.title;
   document.getElementById('phaseDesc').textContent = phase.desc;
-  const bar = document.getElementById('cycleBar');
-  bar.className = 'cycle-bar ' + (phase.type === 'night' ? 'is-night' : phase.type === 'day' ? 'is-day' : '');
-  const pt = document.getElementById('phaseTitle');
-  pt.className = 'phase-title ' + (phase.type === 'night' ? 'night' : phase.type === 'day' ? 'day' : '');
+  
+  const alive = players.filter(p => p.alive);
+  document.getElementById('aliveCount').textContent = String(alive.length).padStart(2, '0');
+  document.getElementById('deadCount').textContent = String(players.length - alive.length).padStart(2, '0');
+
+  // Моя роль в шапке
+  const me = roomData.players[myId];
+  if (me && me.role) {
+    const r = ROLES[me.role];
+    document.getElementById('myRoleDisplay').textContent = `${r.name}`;
+    document.getElementById('myRoleDisplay').style.color = 'var(--accent-red)';
+  }
+
+  // Сетка игроков
+  const grid = document.getElementById('playersGrid');
+  grid.innerHTML = players.map((p, i) => {
+    const isMe = p.uid === myId;
+    const isSpeaking = roomData.currentSpeaker === p.uid;
+    const isTarget = roomData.nightKill === p.uid || roomData.votes?.[myId] === p.uid;
+    
+    // Классы карточки
+    let cardClass = 'p-card';
+    if (isMe) cardClass += ' me';
+    if (!p.alive) cardClass += ' dead';
+    if (isSpeaking) cardClass += ' speaking';
+    if (isTarget) cardClass += ' target';
+
+    // Кнопки внутри карточки
+    let actionBtns = '';
+    
+    // Если это мой ход говорить
+    if (isSpeaking && isMe) {
+      actionBtns = `<button class="p-btn green" onclick="finishMySpeech()">✅ Завершить речь</button>`;
+    }
+
+    // Ночные действия или голосование
+    const myRealRole = me && me.role ? ROLES[me.role] : null;
+    if (phase.type === 'night' && !isMe && p.alive) {
+      if (myRealRole?.team === 'mafia' && ROLES[p.role]?.team !== 'mafia') {
+        actionBtns = `<button class="p-btn red" onclick="doNightAction('kill', '${p.uid}')">🔪 Убить</button>`;
+      } else if (myRealRole?.key === 'doctor') {
+        actionBtns = `<button class="p-btn green" onclick="doNightAction('heal', '${p.uid}')">💉 Спасти</button>`;
+      } else if (myRealRole?.key === 'sheriff') {
+        actionBtns = `<button class="p-btn cyan" onclick="doNightAction('check', '${p.uid}')">🔍 Проверить</button>`;
+      }
+    } else if (phase.type === 'vote' && !isMe && p.alive) {
+      actionBtns = `<button class="p-btn red" onclick="castVote('${p.uid}')">🗳️ Голос</button>`;
+    }
+
+    return `
+      <div class="${cardClass}">
+        <div class="p-video-wrap">
+          <!-- ЗАГЛУШКА КАМЕРЫ -->
+          <video id="video-${p.uid}" autoplay muted playsinline style="display:none;"></video>
+          <div class="video-placeholder">Камера выключена</div>
+          
+          <div class="badge-num">${String(i + 1).padStart(2, '0')}</div>
+          ${isMe ? '<div class="badge-you">ВЫ</div>' : ''}
+          ${isSpeaking ? '<div class="badge-speaking">🎙 ГОВОРИТ</div>' : ''}
+          ${isTarget ? '<div class="badge-target">ЦЕЛЬ</div>' : ''}
+        </div>
+        
+        <div class="p-info">
+          <div class="p-name">${escapeHtml(p.name)}</div>
+          <div class="p-status ${p.alive ? 'alive' : 'dead'}">
+            <span class="dot"></span> ${p.alive ? 'Жив' : 'Изгнан'}
+          </div>
+          <div class="p-actions">
+            ${actionBtns}
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+  
+  // Обновляем правую панель действий (список целей)
+  renderActionPanel();
+  updateHostButtons();
+}
+
+// Панель справа "Ночное действие"
+function renderActionPanel() {
+  const list = document.getElementById('actionList');
+  const phase = PHASES[roomData.phaseIdx || 0];
+  if (phase.type !== 'night') {
+    list.innerHTML = `<div style="text-align: center; color: var(--text-muted); font-size: 0.8rem; padding: 20px 0;">Действия доступны только ночью</div>`;
+    return;
+  }
+
+  const targetId = roomData.nightKill;
+  if (!targetId) {
+    list.innerHTML = `<div style="text-align: center; color: var(--text-muted); font-size: 0.8rem; padding: 20px 0;">Выберите цель на столе</div>`;
+    return;
+  }
+
+  const target = roomData.players[targetId];
+  list.innerHTML = `
+    <div class="action-item selected">
+      <div>
+        <div class="name">${escapeHtml(target.name)}</div>
+        <div class="role">ЦЕЛЬ ВЫБРАНА</div>
+      </div>
+      <div class="status">ВЫБРАНО</div>
+    </div>
+  `;
+}
+
+// Заглушки для новых функций (чтобы не было ошибок)
+function confirmNightAction() { showToast('Выбор подтвержден', 'town'); }
+function sendChatMessage() { 
+  const val = document.getElementById('chatInput').value;
+  if(!val) return;
+  const box = document.getElementById('chatBox');
+  box.innerHTML += `<div class="chat-msg"><div class="author">Вы <span>Сейчас</span></div><div class="text">${escapeHtml(val)}</div></div>`;
+  document.getElementById('chatInput').value = '';
+  box.scrollTop = box.scrollHeight;
+}
 
   // круглый стол
   renderRoundTable();
@@ -1368,7 +998,13 @@ function checkWinCondition(state) {
   }
   return false;
 }
-
+// Скрываем кнопки хоста для обычных игроков
+function updateHostButtons() {
+  const hostBtns = document.querySelectorAll('.host-only');
+  hostBtns.forEach(btn => {
+    btn.style.display = isHost() ? 'block' : 'none';
+  });
+}
 /* --- Тост (если ещё нет) --- */
 function showToast(text, variant = '') {
   const cont = document.getElementById('toastContainer');
