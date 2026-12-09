@@ -221,7 +221,7 @@ body { background-color: var(--bg); color: var(--text-main); min-height: 100vh; 
         <option value="classic">🕵️ Классика (Мафия, Дон, Шериф, Доктор, Мирные)</option>
         <option value="advanced">🎭 Продвинутая (Маньяк, Любовница)</option>
       </select>
-      <button class="primary" onclick="createRoom()">🚀 Создать комнату</button>
+      <button class="primary" onclick="()">🚀 Создать комнату</button>
       <div class="lobby-divider">— ИЛИ ВОЙТИ —</div>
       <div class="join-row">
         <input type="text" id="roomCodeInput" placeholder="КОД" maxlength="6" style="text-transform: uppercase;" />
@@ -463,7 +463,7 @@ async function createRoom() {
       isPaused: false,
       pausedRemaining: 0,
       players: {
-        [myId]: { uid: myId, name: nick, order: 0, alive: true, role: null, roleRevealed: false, votedFor: null, micOn: true, camOn: true
+        [myId]: { uid: myId, name: nick, order: 0, alive: true, role: null, roleRevealed: false, votedFor: null, micOn: true, camOn: true }
       }
     };
     await dbSaveRoom(roomCode, state, true);
@@ -1250,22 +1250,19 @@ let myBroadcastChannel = null;
 
 async function initMedia() {
   try {
-    // 1. Запрашиваем камеру и микрофон у пользователя
-    localStream = await navigator.mediaDevices.getUserMedia({ 
+    window.localStream = await navigator.mediaDevices.getUserMedia({ 
       video: true, 
       audio: true 
     });
     
-    // Показываем себя в своей же карточке
     const myVideo = document.getElementById(`video-${myId}`);
     if (myVideo) {
-      myVideo.srcObject = localStream;
+      myVideo.srcObject = window.localStream;
       myVideo.style.display = 'block';
-      myVideo.muted = true; // Свой звук не дублируем
+      myVideo.muted = true;
     }
   } catch (err) {
     console.warn('Камера не доступна:', err);
-    // Если камеры нет, выводим текст
     const myVideoWrap = document.getElementById(`video-${myId}`)?.parentElement;
     if (myVideoWrap) {
       const placeholder = myVideoWrap.querySelector('.video-placeholder');
@@ -1273,12 +1270,10 @@ async function initMedia() {
     }
   }
 
-  // 2. Подключаемся к каналу комнаты в Supabase Realtime
   myBroadcastChannel = supabaseClient.channel(`room_${roomCode}`, {
     config: { broadcast: { self: false } }
   });
 
-  // 3. Слушаем сигналы от других игроков
   myBroadcastChannel
     .on('broadcast', { event: 'webrtc-offer' }, async ({ payload }) => {
       const { from, offer } = payload;
@@ -1294,23 +1289,21 @@ async function initMedia() {
     })
     .on('broadcast', { event: 'webrtc-answer' }, async ({ payload }) => {
       const { from, answer } = payload;
-      const peer = peers[from];
+      const peer = window.peers[from];
       if (peer) await peer.setRemoteDescription(new RTCSessionDescription(answer));
     })
     .on('broadcast', { event: 'webrtc-ice' }, async ({ payload }) => {
       const { from, candidate } = payload;
-      const peer = peers[from];
+      const peer = window.peers[from];
       if (peer) await peer.addIceCandidate(new RTCIceCandidate(candidate));
     })
     .on('broadcast', { event: 'user-joined' }, ({ payload }) => {
-      // Если кто-то зашел, отправляем ему оффер
       if (payload.uid !== myId) {
         makeOffer(payload.uid);
       }
     })
     .subscribe((status) => {
       if (status === 'SUBSCRIBED') {
-        // Сообщаем всем, что мы вошли
         myBroadcastChannel.send({
           type: 'broadcast',
           event: 'user-joined',
@@ -1320,19 +1313,16 @@ async function initMedia() {
     });
 }
 
-// Создаем соединение с конкретным игроком
 function createPeer(targetUid) {
   const peer = new RTCPeerConnection({
     iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
   });
-  peers[targetUid] = peer;
+  window.peers[targetUid] = peer;
 
-  // Добавляем свои треки (видео/аудио)
-  if (localStream) {
-    localStream.getTracks().forEach(track => peer.addTrack(track, localStream));
+  if (window.localStream) {
+    window.localStream.getTracks().forEach(track => peer.addTrack(track, window.localStream));
   }
 
-  // Когда получаем трек от друга — вставляем в его карточку
   peer.ontrack = (event) => {
     const remoteVideo = document.getElementById(`video-${targetUid}`);
     if (remoteVideo) {
@@ -1341,7 +1331,6 @@ function createPeer(targetUid) {
     }
   };
 
-  // Отправляем ICE-кандидатов
   peer.onicecandidate = (event) => {
     if (event.candidate) {
       myBroadcastChannel.send({
@@ -1354,7 +1343,6 @@ function createPeer(targetUid) {
 
   return peer;
 }
-
 // Создаем и отправляем оффер (предложение)
 async function makeOffer(targetUid) {
   const peer = createPeer(targetUid);
