@@ -798,6 +798,7 @@ let roomData = null;
 let syncInterval = null;
 let localTimerInterval = null;
 let isSaving = false;
+let myVoteTarget = null;
 
 /* --- 4. SUPABASE (скопируй из Бункера) --- */
 const SUPABASE_URL = 'https://uwdyohfwcgbmasbiizml.supabase.co';
@@ -1077,12 +1078,10 @@ function renderAll() {
   const players = getSortedPlayers();
   const phase = PHASES[roomData.phaseIdx || 0];
 
-  // счётчик
   const aliveCount = players.filter(p => p.alive).length;
   document.getElementById('seatsCounter').textContent =
     `Игроков: ${players.length} | Живых: ${aliveCount}`;
 
-  // фаза
   document.getElementById('phaseTitle').textContent = phase.title;
   document.getElementById('phaseDesc').textContent = phase.desc;
   const bar = document.getElementById('cycleBar');
@@ -1090,54 +1089,11 @@ function renderAll() {
   const pt = document.getElementById('phaseTitle');
   pt.className = 'phase-title ' + (phase.type === 'night' ? 'night' : phase.type === 'day' ? 'day' : '');
 
-  // игроки
-  const grid = document.getElementById('playersGrid');
-  grid.innerHTML = players.map(p => {
-    const isMe = p.uid === myId;
-    const myRole = p.role ? ROLES[p.role] : null;
-    const showRole = isMe && myRole && (phase.type !== 'lobby' || myRole);
-    const roleClass = showRole ? `revealed ${myRole.color}` : '';
-
-    return `
-      <div class="player-card ${p.alive ? '' : 'dead'} ${isMe ? 'me' : ''}">
-        <div class="player-header">
-          <div class="player-name">
-            ${p.name} ${isMe ? '<span class="me-badge">Я</span>' : ''}
-          </div>
-          <span class="status-pill ${p.alive ? 'alive' : 'dead'}">
-            ${p.alive ? 'Жив' : 'Мёртв'}
-          </span>
-        </div>
-
-        <div class="role-card ${roleClass}">
-          ${showRole ? `
-            <div class="role-emoji">${myRole.emoji}</div>
-            <div class="role-title">${myRole.name}</div>
-            <div class="role-desc">${myRole.desc}</div>
-          ` : `
-            <div class="role-emoji">🎭</div>
-            <div class="role-locked-hint">Роль скрыта</div>
-          `}
-        </div>
-
-        <div class="status-bar">
-          <span class="status-pill">${p.isBot ? '🤖 Бот' : '👤 Игрок'}</span>
-        </div>
-
-        ${phase.type === 'vote' && p.alive && !isMe ? `
-          <button class="vote-btn ${p.uid === myVoteTarget ? 'my-choice' : ''}"
-                  onclick="castVote('${p.uid}')">
-            ${p.uid === myVoteTarget ? '✅ Твой голос' : '🗳️ Голосовать'}
-          </button>
-        ` : ''}
-      </div>
-    `;
-  }).join('');
+  // круглый стол
+  renderRoundTable();
 }
 
 /* --- 8. ГОЛОСОВАНИЕ (упрощённое) --- */
-let myVoteTarget = null;
-
 function castVote(targetUid) {
   if (!roomData) return;
   myVoteTarget = (myVoteTarget === targetUid) ? null : targetUid;
