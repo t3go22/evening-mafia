@@ -437,12 +437,14 @@
   </main>
 
   <script src="../roles.js"></script>
-  <script>
-    // Вставьте сюда ваши ключи из Supabase:
+  <script type="module">
+    import { createClient } from "https://esm.sh";
+
+    // Ваши ключи из Supabase:
     const SUPABASE_URL = "https://uwdyohfwcgbmasbiizml.supabase.co";
     const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV3ZHlvaGZ3Y2dibWFzYmlpem1sIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxNjgwOTUsImV4cCI6MjExMTc0NDA5NX0.kc6InQ1v1zI2ccWTnpLlKe5x8oyNbv6cPgOHKC19Pyg";
 
-    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
         // Дальше пойдет код игрового движка...
         // --- СОСТОЯНИЕ ПРИЛОЖЕНИЯ ---
     let clientId = localStorage.getItem("mafia_client_id");
