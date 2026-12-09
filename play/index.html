@@ -898,12 +898,23 @@ async function dbSaveRoom(code, state, isNew = false) {
   }
 }
 
+let isMutating = false; // Глобальный флаг блокировки
+
 async function mutateState(fn) {
   if (!roomCode) return;
-  const fresh = await dbGetRoom(roomCode);
-  if (!fresh) return;
-  fn(fresh);
-  await dbSaveRoom(roomCode, fresh, false);
+  if (isMutating) return; // Если уже сохраняем — ждём
+  
+  isMutating = true;
+  try {
+    const fresh = await dbGetRoom(roomCode);
+    if (!fresh) return;
+    fn(fresh);
+    await dbSaveRoom(roomCode, fresh, false);
+  } catch (e) {
+    console.error('Ошибка синхронизации:', e);
+  } finally {
+    isMutating = false;
+  }
 }
 
 /* --- 5. ЛОББИ --- */
@@ -1221,16 +1232,31 @@ function castVote(targetUid) {
 }
 
 /* --- 9. ТАЙМЕР --- */
+// Храним локальное время последнего синка
+let lastSyncTime = Date.now();
+let serverOffset = 0; 
+
 function updateTimerDisplay() {
   if (!roomData) return;
   const disp = document.getElementById('timerDisplay');
   const phase = PHASES[roomData.phaseIdx || 0];
   if (!phase.duration) { disp.textContent = '--:--'; return; }
 
-  let secs;
-  if (roomData.isPaused) secs = roomData.pausedRemaining || 0;
-  else if (roomData.timerEnd) secs = Math.max(0, Math.ceil((roomData.timerEnd - Date.now()) / 1000));
-  else secs = phase.duration;
+  // Считаем прошедшее время с учетом задержки сети
+  // (упрощенный вариант — берем время с сервера, если оно есть)
+  let secs = 0;
+  
+  if (roomData.isPaused) {
+    secs = roomData.pausedRemaining || 0;
+  } else if (roomData.timerEnd) {
+    // ВАЖНО: мы отнимаем локальное время от серверного, 
+    // но т.к. часы могут отличаться, мы используем "сколько осталось"
+    // Лучший способ для P2P — просто верить серверу.
+    const now = Date.now();
+    secs = Math.max(0, Math.ceil((roomData.timerEnd - now) / 1000));
+  } else {
+    secs = phase.duration;
+  }
 
   const m = String(Math.floor(secs / 60)).padStart(2, '0');
   const s = String(secs % 60).padStart(2, '0');
@@ -1358,12 +1384,27 @@ function finishMySpeech() {
   if (!roomData) return;
   const phase = PHASES[roomData.phaseIdx || 0];
   if (phase.type !== 'round') return;
-  if (roomData.currentSpeaker !== myId) return;
+  
+  // Мягкая проверка: просто ищем себя в очереди
+  if (!roomData.roundQueue || !roomData.roundQueue.includes(myId)) {
+    showToast("Сейчас не ваш ход!", "town");
+    return;
+  }
 
   mutateState(state => {
     if (!state.roundQueue || state.roundQueue.length === 0) return;
-    if (state.roundQueue[0] !== myId) return; // защита
+    
+    // Если я не первый в очереди (например, хост уже переключил), 
+    // просто удаляем себя из очереди, чтобы не сломать её
+    if (state.roundQueue[0] !== myId) {
+        state.roundQueue = state.roundQueue.filter(id => id !== myId);
+        if (state.roundQueue.length > 0) {
+            state.currentSpeaker = state.roundQueue[0];
+        }
+        return;
+    }
 
+    // Если я первый — стандартная логика
     if (state.roundQueue.length > 1) {
       state.roundQueue.shift();
       state.currentSpeaker = state.roundQueue[0];
@@ -1421,17 +1462,26 @@ function nextPhase() {
 
     // --- Логика перехода ---
     if (cur.type === 'round') {
-      // ещё не все сказали? переходим к следующему в очереди
-      if (state.roundQueue && state.roundQueue.length > 1) {
-        state.roundQueue.shift();
-        state.currentSpeaker = state.roundQueue[0];
-        state.timerEnd = Date.now() + cur.duration * 1000;
-        return;
+      // Проверяем, есть ли кто-то в очереди
+      if (state.roundQueue && state.roundQueue.length > 0) {
+        if (state.roundQueue.length === 1) {
+          // Остался последний — переходим к обсуждению
+          state.roundQueue = [];
+          state.currentSpeaker = null;
+          state.phaseIdx = PHASES.findIndex(p => p.id === 'discuss');
+        } else {
+          // Передаем слово следующему
+          state.roundQueue.shift();
+          state.currentSpeaker = state.roundQueue[0];
+          state.timerEnd = Date.now() + cur.duration * 1000;
+          state.isPaused = false;
+          state.pausedRemaining = cur.duration;
+          return; // ВАЖНО: return должен быть здесь!
+        }
+      } else {
+        // На всякий случай, если очередь пуста
+        state.phaseIdx = PHASES.findIndex(p => p.id === 'discuss');
       }
-      // все сказали — переходим к обсуждению
-      state.roundQueue = [];
-      state.currentSpeaker = null;
-      state.phaseIdx = PHASES.findIndex(p => p.id === 'discuss');
     } else if (cur.type === 'discuss') {
       // обсуждение → голосование
       state.phaseIdx = PHASES.findIndex(p => p.id === 'vote');
