@@ -173,6 +173,39 @@ body { background-color: var(--bg); color: var(--text-main); min-height: 100vh; 
 .toast-container { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); z-index: 10000; display: flex; flex-direction: column; gap: 10px; }
 .game-toast { background: #fff; color: #000; padding: 12px 24px; border-radius: 8px; font-weight: bold; animation: slideDown 0.3s ease; }
 @keyframes slideDown { from { transform: translateY(-20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+/* Активная вкладка */
+.chat-tab { cursor: pointer; transition: 0.2s; }
+.chat-tab:hover { color: #fff; }
+.chat-tab.active { color: #fff; border-bottom-color: var(--accent-red); }
+
+/* Сообщения мафии */
+.chat-msg.mafia-msg .author { color: var(--accent-red); }
+.chat-msg.mafia-msg .text { color: #fca5a5; }
+
+/* Блокировка ввода для мирных */
+.chat-input-wrap.disabled input { opacity: 0.5; pointer-events: none; }
+.chat-input-wrap.disabled button { opacity: 0.5; pointer-events: none; }
+/* Кнопки управления медиа */
+.p-media-controls {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  background: rgba(0, 0, 0, 0.6);
+  padding: 4px 8px;
+  border-radius: 20px;
+  z-index: 10;
+  backdrop-filter: blur(4px);
+}
+.media-btn {
+  background: none; border: none; cursor: pointer; font-size: 1.1rem;
+  padding: 4px; border-radius: 50%; transition: 0.2s;
+}
+.media-btn:hover { background: rgba(255,255,255,0.2); }
+.media-btn.muted { opacity: 0.5; }
+.media-btn.muted::after { content: '🚫'; position: absolute; font-size: 0.8rem; margin-left: -5px; margin-top: 5px; }
 </style>
 </head>
 <body>
@@ -259,21 +292,20 @@ body { background-color: var(--bg); color: var(--text-main); min-height: 100vh; 
           <div class="widget-title">💬 Городской чат</div>
           <div class="widget-badge">ТОЛЬКО ЧТЕНИЕ</div>
         </div>
-        <div class="chat-tabs">
-          <div class="chat-tab active">Площадь</div>
-          <div class="chat-tab">🔪 Мафия</div>
-        </div>
-        <div class="chat-box" id="chatBox">
-          <div class="chat-msg">
-            <div class="author">Система <span>21:00</span></div>
-            <div class="text">Добро пожаловать в игру. Ночь опускается на город.</div>
-          </div>
-        </div>
-        <div class="chat-input-wrap">
-          <input type="text" placeholder="Написать сообщение..." id="chatInput" onkeypress="if(event.key === 'Enter') sendChatMessage()">
-          <button onclick="sendChatMessage()">→</button>
-        </div>
-      </div>
+<div class="chat-tabs">
+  <div class="chat-tab active" id="tab-town" onclick="switchChat('town')">Площадь</div>
+  <div class="chat-tab" id="tab-mafia" onclick="switchChat('mafia')">🔪 Мафия</div>
+</div>
+<div class="chat-box" id="chatBox">
+  <div class="chat-msg">
+    <div class="author">Система <span>21:00</span></div>
+    <div class="text">Добро пожаловать в игру. Ночь опускается на город.</div>
+  </div>
+</div>
+<div class="chat-input-wrap" id="chatInputWrap">
+  <input type="text" placeholder="Написать сообщение..." id="chatInput" onkeypress="if(event.key === 'Enter') sendChatMessage()">
+  <button onclick="sendChatMessage()">→</button>
+</div>
 
       <!-- НОЧНЫЕ ДЕЙСТВИЯ -->
       <div class="widget action-widget">
@@ -431,7 +463,7 @@ async function createRoom() {
       isPaused: false,
       pausedRemaining: 0,
       players: {
-        [myId]: { uid: myId, name: nick, order: 0, alive: true, role: null, roleRevealed: false, votedFor: null }
+        [myId]: { uid: myId, name: nick, order: 0, alive: true, role: null, roleRevealed: false, votedFor: null, micOn: true, camOn: true
       }
     };
     await dbSaveRoom(roomCode, state, true);
@@ -461,7 +493,7 @@ async function joinRoom() {
     if (!state.players[myId]) {
       state.players[myId] = {
         uid: myId, name: nick, order: Object.keys(state.players).length,
-        alive: true, role: null, roleRevealed: false, votedFor: null
+        alive: true, role: null, roleRevealed: false, votedFor: null, micOn: true, camOn: true
       };
     } else {
       state.players[myId].name = nick;
@@ -646,10 +678,18 @@ function renderAll() {
         <div class="p-video-wrap">
           <video id="video-${p.uid}" autoplay muted playsinline></video>
           <div class="video-placeholder">Камера выключена</div>
+          
           <div class="badge-num">${String(i + 1).padStart(2, '0')}</div>
           ${isMe ? '<div class="badge-you">ВЫ</div>' : ''}
           ${isSpeaking ? '<div class="badge-speaking">🎙 ГОВОРИТ</div>' : ''}
           ${isTarget ? '<div class="badge-target">ЦЕЛЬ</div>' : ''}
+          
+          ${isMe ? `
+            <div class="p-media-controls">
+              <button class="media-btn ${!p.micOn ? 'muted' : ''}" onclick="toggleMedia('mic')" title="Микрофон">🎤</button>
+              <button class="media-btn ${!p.camOn ? 'muted' : ''}" onclick="toggleMedia('cam')" title="Камера">📷</button>
+            </div>
+          ` : ''}
         </div>
         <div class="p-info">
           <div class="p-name">${escapeHtml(p.name)}</div>
@@ -667,7 +707,16 @@ function renderAll() {
   // Обновляем правую панель действий
   renderActionPanel();
   updateHostButtons();
-
+  // Обновляем чат
+  renderChat();
+  
+  // Проверяем, может ли текущий игрок видеть вкладку мафии
+  const myRealRole = me && me.role ? ROLES[me.role] : null;
+  const amIMafia = myRealRole && myRealRole.team === 'mafia';
+  const tabMafia = document.getElementById('tab-mafia');
+  if (tabMafia) {
+    tabMafia.style.display = amIMafia ? 'block' : 'none';
+  }
   // Возвращаем потоки обратно в теги video!
   setTimeout(() => {
     const myVid = document.getElementById(`video-${myId}`);
@@ -718,14 +767,83 @@ function renderActionPanel() {
 }
 
 // Заглушки для новых функций (чтобы не было ошибок)
-function confirmNightAction() { showToast('Выбор подтвержден', 'town'); }
-function sendChatMessage() { 
-  const val = document.getElementById('chatInput').value;
-  if(!val) return;
+/* --- 10. ЧАТ И НОЧНЫЕ ДЕЙСТВИЯ --- */
+let currentChat = 'town'; // 'town' или 'mafia'
+
+function switchChat(type) {
+  const me = roomData.players[myId];
+  const myRole = me && me.role ? ROLES[me.role] : null;
+  const isMafia = myRole && myRole.team === 'mafia';
+
+  if (type === 'mafia' && !isMafia) {
+    showToast("Доступ только для мафии!", "mafia");
+    return;
+  }
+
+  currentChat = type;
+  
+  // Обновляем активные классы на вкладках
+  document.getElementById('tab-town').classList.toggle('active', type === 'town');
+  document.getElementById('tab-mafia').classList.toggle('active', type === 'mafia');
+  
+  renderChat();
+}
+
+function renderChat() {
   const box = document.getElementById('chatBox');
-  box.innerHTML += `<div class="chat-msg"><div class="author">Вы <span>Сейчас</span></div><div class="text">${escapeHtml(val)}</div></div>`;
-  document.getElementById('chatInput').value = '';
+  if (!box) return;
+  
+  const chatData = roomData.chats || { town: [], mafia: [] };
+  const messages = chatData[currentChat] || [];
+  
+  box.innerHTML = messages.map(m => `
+    <div class="chat-msg ${currentChat === 'mafia' ? 'mafia-msg' : ''}">
+      <div class="author">${escapeHtml(m.name)} <span>${m.time}</span></div>
+      <div class="text">${escapeHtml(m.text)}</div>
+    </div>
+  `).join('') || '<div style="text-align:center; color:var(--text-muted); font-size:0.8rem; margin-top:20px;">Нет сообщений</div>';
+  
   box.scrollTop = box.scrollHeight;
+}
+
+function sendChatMessage() {
+  if (!roomData) return;
+  const input = document.getElementById('chatInput');
+  const val = input.value.trim();
+  if (!val) return;
+  
+  const me = roomData.players[myId];
+  if (!me) return;
+
+  // Проверка: мафия может писать в мафия-чат только ночью или в обсуждение
+  const phase = PHASES[roomData.phaseIdx || 0];
+  if (currentChat === 'mafia' && phase.type !== 'night' && phase.type !== 'discuss') {
+    showToast("Мафия может обсуждать только ночью или в обсуждение!", "mafia");
+    return;
+  }
+
+  const newMsg = {
+    uid: myId,
+    name: me.name,
+    text: val,
+    time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  };
+
+  input.value = '';
+
+  mutateState(state => {
+    state.chats = state.chats || { town: [], mafia: [] };
+    state.chats[currentChat].push(newMsg);
+    // Ограничиваем историю 100 сообщениями
+    if (state.chats[currentChat].length > 100) {
+      state.chats[currentChat].shift();
+    }
+  });
+}
+
+// Ночное подтверждение (заглушка)
+function confirmNightAction() { 
+  showToast('Выбор подтвержден', 'town'); 
 }
 
 /* --- 8. ГОЛОСОВАНИЕ (упрощённое) --- */
@@ -1247,6 +1365,39 @@ async function makeOffer(targetUid) {
     event: 'webrtc-offer',
     payload: { from: myId, offer }
   });
+}
+  /* --- УПРАВЛЕНИЕ МЕДИА --- */
+function toggleMedia(type) {
+  if (!window.localStream) return;
+  
+  if (type === 'mic') {
+    const audioTrack = window.localStream.getAudioTracks()[0];
+    if (audioTrack) {
+      audioTrack.enabled = !audioTrack.enabled;
+      const isEnabled = audioTrack.enabled;
+      
+      mutateState(state => {
+        if(state.players[myId]) state.players[myId].micOn = isEnabled;
+      });
+    }
+  } else if (type === 'cam') {
+    const videoTrack = window.localStream.getVideoTracks()[0];
+    if (videoTrack) {
+      videoTrack.enabled = !videoTrack.enabled;
+      const isEnabled = videoTrack.enabled;
+      
+      mutateState(state => {
+        if(state.players[myId]) state.players[myId].camOn = isEnabled;
+      });
+      
+      // Если камера выключена, показываем заглушку
+      const myVid = document.getElementById(`video-${myId}`);
+      const placeholder = myVid?.parentElement?.querySelector('.video-placeholder');
+      if (placeholder) {
+        placeholder.style.display = isEnabled ? 'none' : 'flex';
+      }
+    }
+  }
 }
 renderAll();
 </script>
