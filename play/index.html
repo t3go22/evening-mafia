@@ -409,7 +409,13 @@
         <label>Ваш игровой никнейм</label>
         <input type="text" id="playerNameInput" placeholder="Например: Тразин" maxlength="20" />
       </div>
-
+      <div class="form-group">
+        <label>Режим ведущего (при создании комнаты)</label>
+        <select id="moderatorModeSelect">
+          <option value="auto">🤖 Автоведущий (вы играете со всеми)</option>
+          <option value="manual">🎙️ Я — живой ведущий (управляю столом)</option>
+        </select>
+      </div>
       <button class="btn btn-primary" id="createRoomBtn">+ Создать новую комнату</button>
 
       <div class="divider">или войти по коду</div>
@@ -660,13 +666,15 @@
       if (!name) return alert("Введите ваш игровой никнейм!");
       localStorage.setItem("mafia_player_name", name);
 
+      const modMode = document.getElementById("moderatorModeSelect").value;
       const code = generateRoomCode();
       const { error: roomErr } = await sb.from("mafia_rooms").insert({
         code: code,
         host_id: clientId,
         status: "lobby",
         phase: "day",
-        day_number: 1
+        day_number: 1,
+        moderator_mode: modMode
       });
 
       if (roomErr) return alert("Ошибка создания комнаты: " + roomErr.message);
@@ -766,12 +774,21 @@
       renderRoleCounters();
     };
 
+    function getPlayingParticipants() {
+      if (currentRoom?.moderator_mode === "manual") {
+        return players.filter(p => !p.is_host);
+      }
+      return players;
+    }
+
     function updateDeckValidation() {
       const totalRoles = Object.values(selectedRolesCount).reduce((a, b) => a + b, 0);
-      document.getElementById("totalSelectedRoles").textContent = totalRoles;
+      const participants = getPlayingParticipants();
+      document.getElementById("totalSelectedRoles").textContent = `${totalRoles} / ${participants.length}`;
       const startBtn = document.getElementById("startGameBtn");
-      startBtn.disabled = !(players.length >= 3 && totalRoles === players.length);
+      startBtn.disabled = !(participants.length >= 3 && totalRoles === participants.length);
     }
+
 
     function renderLobby() {
       const amIHost = currentRoom.host_id === clientId;
@@ -809,6 +826,7 @@
     // Старт партии и раздача ролей
     document.getElementById("startGameBtn").addEventListener("click", async () => {
       const allRolesMap = Object.fromEntries(getAllRoles().map(r => [r.id, r]));
+      const participants = getPlayingParticipants();
       let deck = [];
       for (const [roleId, count] of Object.entries(selectedRolesCount)) {
         for (let i = 0; i < count; i++) deck.push(allRolesMap[roleId]);
@@ -819,14 +837,33 @@
         [deck[i], deck[j]] = [deck[j], deck[i]];
       }
 
-      // Назначаем роли игрокам
-      for (let i = 0; i < players.length; i++) {
+      // Назначаем роли играющим участникам
+      for (let i = 0; i < participants.length; i++) {
         await sb.from("mafia_players").update({
           role_json: deck[i],
           is_alive: true,
           target_id: null,
           is_blocked: false
-        }).eq("id", players[i].id);
+        }).eq("id", participants[i].id);
+      }
+
+      // Если выбран живой ведущий — выдаем хосту спец-карту ведущего
+      if (currentRoom.moderator_mode === "manual") {
+        const hostPlayer = players.find(p => p.is_host);
+        if (hostPlayer) {
+          await sb.from("mafia_players").update({
+            role_json: {
+              id: "moderator",
+              name: "Ведущий игры",
+              team: "neutral",
+              teamLabel: "Ведущий",
+              icon: "🎙️",
+              nightAction: "none",
+              description: "Вы управляете ходом партии, видите роли всех игроков и можете исключать выбывших."
+            },
+            is_alive: true
+          }).eq("id", hostPlayer.id);
+        }
       }
 
       const timerEnd = new Date(Date.now() + 60 * 1000).toISOString();
@@ -934,34 +971,48 @@
         (currentRoom.phase === "night" && role.nightAction !== "none")
       );
 
-      document.getElementById("seatsGrid").innerHTML = players.map(p => {
-        const isSelected = me.target_id === p.id;
-        const canSelectThis = canAct && p.is_alive && (role.nightAction === "heal" || p.id !== me.id);
+      const amIManualMod = amIHost && currentRoom.moderator_mode === "manual";
 
-        // Считаем голоса днем, чтобы все видели прогресс голосования
+      document.getElementById("seatsGrid").innerHTML = players.map(p => {
+        if (amIManualMod && p.is_host) return "";
+
+        const isSelected = me.target_id === p.id;
+        const canSelectThis = amIManualMod
+          ? p.is_alive
+          : (canAct && p.is_alive && (role.nightAction === "heal" || p.id !== me.id));
+
         const votesCount = currentRoom.phase === "vote"
           ? players.filter(voter => voter.is_alive && voter.target_id === p.id).length
           : 0;
 
         let statusText = p.is_alive ? "В игре" : `💀 Выбыл (${p.role_json?.name || ""})`;
-        if (currentRoom.phase === "vote" && p.is_alive && votesCount > 0) {
+        if (amIManualMod && p.is_alive) {
+          statusText = `${p.role_json?.icon || ""} ${p.role_json?.name || ""} (нажмите, чтобы вывести)`;
+        } else if (currentRoom.phase === "vote" && p.is_alive && votesCount > 0) {
           statusText = `Голосов против: ${votesCount}`;
         }
+
         const isNight = currentRoom.phase === "night";
         const isMe = p.client_id === clientId;
         const amIMafia = me.role_json?.team === "mafia";
-        const hideVideo = isNight && !isMe && !(amIMafia && p.role_json?.team === "mafia");
+        const hideVideo = !amIManualMod && isNight && !isMe && !(amIMafia && p.role_json?.team === "mafia");
+        const isBot = p.client_id.startsWith("bot_");
 
         const videoHtml = `
           <div class="video-box">
-            <video id="video_${p.client_id}" autoplay playsinline ${isMe ? "muted" : ""}></video>
-            ${hideVideo ? `<div class="night-blindfold"><span>🌙</span><span>Город спит</span></div>` : ""}
+            <span style="font-size:2rem; position:absolute;">${isBot ? "🤖" : "🎭"}</span>
+            <video id="video_${p.client_id}" autoplay playsinline ${isMe ? "muted" : ""} style="position:relative; z-index:1;"></video>
+            ${hideVideo ? `<div class="night-blindfold" style="z-index:2;"><span>🌙</span><span>Город спит</span></div>` : ""}
           </div>
         `;
 
+        const clickHandler = amIManualMod
+          ? (p.is_alive ? `eliminateByModerator('${p.id}', '${p.name}')` : "")
+          : (canSelectThis ? `selectTarget('${p.id}')` : "");
+
         return `
           <div class="seat-card ${!p.is_alive ? "dead" : ""} ${canSelectThis ? "selectable" : ""} ${isSelected ? "selected" : ""}"
-               onclick="${canSelectThis ? `selectTarget('${p.id}')` : ""}">
+               onclick="${clickHandler}">
             ${videoHtml}
             <div class="seat-name">${p.name} ${p.id === me.id ? "(Вы)" : ""}</div>
             <div class="seat-status">${statusText}</div>
@@ -998,7 +1049,11 @@
         alert(`🔍 Результат проверки: ${targetPlayer.name} — ${isMafia ? "МАФИЯ! 🔫" : "Мирный житель 🧑"}`);
       }
     };
-
+    window.eliminateByModerator = async function(targetId, targetName) {
+      if (!confirm(`Вывести игрока ${targetName} из игры?`)) return;
+      await sb.from("mafia_players").update({ is_alive: false }).eq("id", targetId);
+      await checkWinCondition(`Ведущий вывел из игры ${targetName}. `);
+    };
     // Таймер
     function startLocalTimer(timerEndIso) {
       if (timerInterval) clearInterval(timerInterval);
@@ -1017,7 +1072,17 @@
       update();
       timerInterval = setInterval(update, 1000);
     }
-
+    document.getElementById("nextPhaseBtn").addEventListener("click", async () => {
+      if (currentRoom.moderator_mode === "manual") {
+        const nextIsNight = currentRoom.phase !== "night";
+        await sb.from("mafia_rooms").update({
+          phase: nextIsNight ? "night" : "day",
+          day_number: nextIsNight ? currentRoom.day_number : currentRoom.day_number + 1,
+          timer_end: new Date(Date.now() + 60 * 1000).toISOString(),
+          narrator_msg: nextIsNight ? "Город засыпает. Ведущий проводит ночь." : "Наступает утро. Ведущий объявляет итоги ночи."
+        }).eq("code", currentRoom.code);
+        return;
+      }
     // --- ПЕРЕКЛЮЧЕНИЕ ФАЗ ХОСТОМ (ЛОГИКА АВТОВЕДУЩЕГО) ---
     document.getElementById("nextPhaseBtn").addEventListener("click", async () => {
       if (currentRoom.phase === "day") {
