@@ -196,11 +196,17 @@
       flex-wrap: wrap;
       gap: 12px;
     }
-    .header-logo {
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 12px; /* отступ между иконкой и текстом */
+  text-decoration: none; /* убирает подчеркивание ссылки, если оно появилось */
+}
+
+.header-logo {
   width: 32px;
   height: 32px;
   object-fit: contain;
-  display: block;
 }
   </style>
 </head>
