@@ -528,7 +528,7 @@ function enterGameScreen(code) {
   }
   
   // Запускаем камеру
-  if (!localStream) {
+  if (!window.localStream) {
     initMedia();
   }
 }
