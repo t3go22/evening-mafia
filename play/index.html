@@ -35,10 +35,12 @@ body { background-color: var(--bg); color: var(--text-main); min-height: 100vh; 
   background: #000; border: 1px solid var(--panel-border); border-radius: 12px;
   padding: 12px 24px; margin-bottom: 24px;
 }
-.logo-area { display: flex; align-items: center; gap: 12px; }
-.logo-icon { background: var(--accent-red); color: #fff; padding: 6px 10px; border-radius: 8px; font-weight: bold; font-size: 1.2rem; }
+.logo-area { display: flex; align-items: center; gap: 16px; }
+.brand-link { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; cursor: pointer; transition: opacity 0.2s; }
+.brand-link:hover { opacity: 0.8; }
+.header-logo { width: 32px; height: 32px; object-fit: contain; display: block; }
 .logo-text { font-size: 1.1rem; font-weight: 800; letter-spacing: 1px; }
-.room-info { font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; margin-left: 10px; line-height: 1.4; }
+.room-info { font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; line-height: 1.4; border-left: 1px solid rgba(255,255,255,0.15); padding-left: 16px; }
 .room-info b { color: #fff; display: block; }
 
 .phase-center {
@@ -239,12 +241,12 @@ body { background-color: var(--bg); color: var(--text-main); min-height: 100vh; 
   <!-- ВЕРХНЯЯ ПАНЕЛЬ -->
   <header class="top-bar">
     <div class="logo-area">
-      <div class="logo-icon">👁️</div>
-      <div>
-        <div class="logo-text">ВЕЧЕРНЯЯ МАФИЯ</div>
-        <div class="room-info">ПРИВАТНАЯ ИГРА<br><b id="roomBadge">#----</b></div>
-      </div>
-    </div>
+    <a href="../index.html" id="exitRoomLogo" class="brand-link" title="Выйти из комнаты">
+      <img src="../logo.png" alt="Вечер с мафией" class="header-logo">
+      <div class="logo-text">ВЕЧЕР С МАФИЕЙ</div>
+    </a>
+    <div class="room-info">ПРИВАТНАЯ ИГРА<br><b id="roomBadge">#----</b></div>
+  </div>
     
     <div class="phase-center">
       <span id="phaseTitle">Night 1 · Ход мафии</span>
@@ -337,7 +339,6 @@ body { background-color: var(--bg); color: var(--text-main); min-height: 100vh; 
   <!-- ПОДВАЛ -->
   <footer class="footer-bar">
     <div>ВЕЧЕРНЯЯ МАФИЯ / ПРИВАТНЫЙ МАТЧ</div>
-    <div class="leave-btn" onclick="leaveRoom()">🚪 Выйти из комнаты</div>
   </footer>
 <!-- Скрытое видео для захвата твоей камеры -->
 <video id="localVideo" autoplay muted playsinline style="display: none;"></video>
