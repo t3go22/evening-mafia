@@ -196,16 +196,23 @@
       flex-wrap: wrap;
       gap: 12px;
     }
+    .header-logo {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  display: block;
+}
   </style>
 </head>
 <body>
 
   <header>
     <div class="nav-container">
-      <a href="./" class="brand">
-        <span class="brand-icon"><img></span>
-        <span><img>Вечер с мафией</span>
-      </a>
+      <a href="#" class="logo">
+      <img src="logo.png" alt="Вечер с мафией" class="header-logo">
+      <span>ВЕЧЕР С МАФИЕЙ</span>
+    </a>
+
       <nav class="nav-links">
         <a href="./" class="active">Главная</a>
         <a href="./wiki/index.html">Роли и режимы</a>
