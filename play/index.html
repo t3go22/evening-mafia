@@ -214,6 +214,20 @@ body { background-color: var(--bg); color: var(--text-main); min-height: 100vh; 
 .media-btn:hover { background: rgba(255,255,255,0.2); }
 .media-btn.muted { opacity: 0.5; }
 .media-btn.muted::after { content: '🚫'; position: absolute; font-size: 0.8rem; margin-left: -5px; margin-top: 5px; }
+  .back-home-btn {
+  display: block;
+  text-align: left;
+  color: var(--text-muted);
+  text-decoration: none;
+  font-size: 0.85rem;
+  font-weight: 600;
+  margin-bottom: 12px;
+  transition: color 0.2s;
+}
+
+.back-home-btn:hover {
+  color: #ffffff;
+}
 </style>
 </head>
 <body>
@@ -222,7 +236,8 @@ body { background-color: var(--bg); color: var(--text-main); min-height: 100vh; 
   <!-- ЛОББИ (оставляем) -->
   <div class="lobby-overlay" id="lobbyOverlay">
     <div class="lobby-box">
-      <h2><img>Мафия: Нуар</h2>
+      <a href="../index.html" class="back-home-btn">← На главную</a>
+      <h2>Мафия: Нуар</h2>
       <p style="color: var(--text-muted); font-size: 0.9rem;">Введи ник, создай комнату или войди по коду</p>
       <input type="text" id="nickInput" placeholder="Твой никнейм" maxlength="18" />
       <select id="presetSelect">
