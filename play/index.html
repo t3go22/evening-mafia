@@ -221,7 +221,7 @@ body { background-color: var(--bg); color: var(--text-main); min-height: 100vh; 
         <option value="classic">🕵️ Классика (Мафия, Дон, Шериф, Доктор, Мирные)</option>
         <option value="advanced">🎭 Продвинутая (Маньяк, Любовница)</option>
       </select>
-      <button class="primary" onclick="()">🚀 Создать комнату</button>
+      <button class="primary" onclick="createRoom()">🚀 Создать комнату</button>
       <div class="lobby-divider">— ИЛИ ВОЙТИ —</div>
       <div class="join-row">
         <input type="text" id="roomCodeInput" placeholder="КОД" maxlength="6" style="text-transform: uppercase;" />
@@ -306,6 +306,7 @@ body { background-color: var(--bg); color: var(--text-main); min-height: 100vh; 
   <input type="text" placeholder="Написать сообщение..." id="chatInput" onkeypress="if(event.key === 'Enter') sendChatMessage()">
   <button onclick="sendChatMessage()">→</button>
 </div>
+</div><!-- закрыть .widget чата -->
 
       <!-- НОЧНЫЕ ДЕЙСТВИЯ -->
       <div class="widget action-widget">
