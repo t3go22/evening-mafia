@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Игровая комната — ВЕЧЕР С МАФИЕЙ</title>
+  <script src="../peerjs.min.js"></script>
   <style>
     :root {
       --bg-color: #0d0d11;
@@ -323,6 +324,64 @@
       padding-top: 16px;
       border-top: 1px solid var(--surface-border);
     }
+        .video-box {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #09090d;
+      border-radius: 9px;
+      overflow: hidden;
+      margin-bottom: 8px;
+      position: relative;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--surface-border);
+    }
+
+    .video-box video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+    }
+
+    .night-blindfold {
+      position: absolute;
+      inset: 0;
+      background: rgba(8, 9, 16, 0.96);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      gap: 4px;
+    }
+
+    .media-toolbar {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--surface-border);
+    }
+
+    .btn-media {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid var(--surface-border);
+      color: var(--text-main);
+      padding: 8px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    .btn-media.off {
+      background: rgba(239, 68, 68, 0.2);
+      border-color: rgba(239, 68, 68, 0.4);
+      color: #fca5a5;
+    }
   </style>
 </head>
 <body>
@@ -414,6 +473,10 @@
             <span class="badge" id="myRoleTeam">---</span>
             <p class="my-role-desc" id="myRoleDesc"></p>
             <div id="mafiaAlliesBox" class="hidden" style="margin-top:14px; padding-top:10px; border-top:1px solid var(--surface-border); font-size:0.85rem; color:#fda4af;"></div>
+          </div>
+            <div class="media-toolbar" onclick="event.stopPropagation()">
+            <button class="btn-media" id="toggleCamBtn">📷 Камера вкл</button>
+            <button class="btn-media" id="toggleMicBtn">🎙️ Микро вкл</button>
           </div>
         </aside>
 
