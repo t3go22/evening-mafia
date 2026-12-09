@@ -1,1251 +1,808 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Игровая комната — ВЕЧЕР С МАФИЕЙ</title>
-  <script src="../peerjs.min.js"></script>
-  <style>
-    :root {
-      --bg-color: #0d0d11;
-      --surface-color: rgba(24, 24, 30, 0.92);
-      --surface-border: rgba(255, 255, 255, 0.08);
-      --accent: #e11d48;
-      --accent-hover: #be123c;
-      --peace: #3b82f6;
-      --mafia: #ef4444;
-      --neutral: #a855f7;
-      --text-main: #f4f4f6;
-      --text-muted: #9ca3af;
-      --radius: 14px;
-    }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🕵️ Мафия: Нуар</title>
+<style>
+  :root {
+    --bg: #0d0f14;
+    --card-bg: rgba(20, 24, 34, 0.88);
+    --card-hidden: #1b2030;
+    --border: #2a3040;
 
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    --mafia-red: #c53030;
+    --mafia-red-glow: #e53e3e;
+    --town-blue: #3182ce;
+    --town-blue-glow: #4299e1;
+    --sheriff-gold: #d69e2e;
+    --doctor-green: #38a169;
+    --don-purple: #805ad5;
+    --neutral-gray: #718096;
 
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-      background-color: var(--bg-color);
-      background-image: linear-gradient(to bottom, rgba(13, 13, 17, 0.88), rgba(13, 13, 17, 0.98)), url('../bggr.webp');
-      background-size: cover;
-      background-attachment: fixed;
-      color: var(--text-main);
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-    }
+    --text: #e6e8ee;
+    --muted: #8b93a7;
 
-    body.phase-night {
-      background-image: linear-gradient(to bottom, rgba(7, 8, 15, 0.94), rgba(5, 6, 12, 0.99)), url('../bggr.webp');
-    }
+    --night: #1a1f2e;
+    --day: #2d3748;
+  }
 
-    a { color: inherit; text-decoration: none; }
-    .hidden { display: none !important; }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, sans-serif; }
 
-    header {
-      backdrop-filter: blur(12px);
-      background: rgba(13, 13, 17, 0.85);
-      border-bottom: 1px solid var(--surface-border);
-      padding: 12px 20px;
-    }
+  body {
+    min-height: 100vh;
+    background:
+      radial-gradient(ellipse at top, rgba(197, 48, 48, 0.08), transparent 60%),
+      linear-gradient(rgba(8, 10, 14, 0.92), rgba(8, 10, 14, 0.96)),
+      url('../bggr.webp') center / cover no-repeat fixed;
+    color: var(--text);
+    padding: 20px;
+  }
 
-    .nav-container {
-      max-width: 1140px;
-      margin: 0 auto;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
+  /* === HEADER === */
+  header {
+    max-width: 1400px; margin: 0 auto 20px;
+    display: flex; flex-wrap: wrap; gap: 15px;
+    justify-content: space-between; align-items: center;
+    background: var(--card-bg); padding: 15px 20px;
+    border-radius: 12px; border: 1px solid var(--border);
+    border-top: 3px solid var(--mafia-red);
+    backdrop-filter: blur(10px);
+  }
+  h1 {
+    font-size: 1.5rem; color: var(--mafia-red-glow);
+    letter-spacing: 2px; text-transform: uppercase;
+    text-shadow: 0 0 20px rgba(229, 62, 62, 0.5);
+  }
+  .controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; text-transform: uppercase; }
-    .brand-icon { width: 28px; height: 28px; border-radius: 50%; background: var(--accent); display: grid; place-items: center; }
+  /* === КНОПКИ === */
+  button {
+    background: #252a36; color: var(--text);
+    border: 1px solid var(--border);
+    padding: 8px 14px; border-radius: 8px;
+    font-size: 0.95rem; cursor: pointer; font-weight: 600;
+    transition: all 0.2s ease;
+  }
+  button:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.1); }
+  button:active:not(:disabled) { transform: scale(0.97); }
+  button.primary {
+    background: var(--mafia-red); border-color: var(--mafia-red);
+    color: #fff; box-shadow: 0 0 14px rgba(197, 48, 48, 0.35);
+  }
+  button.primary:hover { background: var(--mafia-red-glow); }
+  button.town {
+    background: var(--town-blue); border-color: var(--town-blue); color: #fff;
+  }
+  button.town:hover { background: var(--town-blue-glow); }
 
-    .room-pill {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid var(--surface-border);
-      padding: 6px 12px;
-      border-radius: 999px;
-      font-size: 0.85rem;
-    }
+  /* === ФАЗА / ТАЙМЕР === */
+  .cycle-bar {
+    max-width: 1400px; margin: 0 auto 20px;
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-left: 5px solid var(--sheriff-gold);
+    border-radius: 12px; padding: 14px 20px;
+    display: flex; flex-wrap: wrap; gap: 15px;
+    justify-content: space-between; align-items: center;
+    transition: border-color 0.4s ease, box-shadow 0.4s ease;
+  }
+  .cycle-bar.is-night {
+    border-left-color: var(--don-purple);
+    box-shadow: inset 0 0 40px rgba(128, 90, 213, 0.08);
+  }
+  .cycle-bar.is-day {
+    border-left-color: var(--sheriff-gold);
+    box-shadow: inset 0 0 40px rgba(214, 158, 46, 0.08);
+  }
+  .phase-info { display: flex; flex-direction: column; gap: 4px; max-width: 620px; }
+  .phase-title { font-size: 1.2rem; font-weight: bold; }
+  .phase-title.night { color: #b794f4; }
+  .phase-title.day { color: #f6e05e; }
+  .phase-desc { font-size: 0.9rem; color: var(--muted); }
 
-    .btn-copy {
-      background: var(--accent);
-      color: #fff;
-      border: none;
-      padding: 4px 10px;
-      border-radius: 999px;
-      font-size: 0.78rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
+  .timer-box {
+    display: flex; align-items: center; gap: 8px;
+    background: #171b24; border: 1px solid var(--border);
+    padding: 6px 12px; border-radius: 8px;
+  }
+  .timer-display {
+    font-size: 1.3rem; font-weight: bold;
+    font-variant-numeric: tabular-nums;
+    color: #68d391; min-width: 62px; text-align: center;
+  }
+  .timer-display.low { color: #fc8181; animation: pulse 1s infinite; }
+  .timer-display.paused { color: #f6e05e; }
+  @keyframes pulse { 50% { opacity: 0.5; } }
 
-    main {
-      max-width: 1140px;
-      width: 100%;
-      margin: 0 auto;
-      padding: 28px 20px 60px;
-      flex: 1;
-    }
+  /* === СЕТКА ИГРОКОВ === */
+  .players-grid {
+    max-width: 1400px; margin: 0 auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 16px;
+  }
+  .player-card {
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: 14px; padding: 16px;
+    display: flex; flex-direction: column; gap: 10px;
+    position: relative; overflow: hidden;
+    transition: transform 0.25s ease, box-shadow 0.25s ease,
+                border-color 0.25s ease, opacity 0.35s ease, filter 0.35s ease;
+    backdrop-filter: blur(6px);
+  }
+  .player-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+  }
+  .player-card.dead {
+    opacity: 0.45; filter: grayscale(0.9);
+    border-color: #552222; background: rgba(30, 15, 15, 0.6);
+  }
+  .player-card.dead::after {
+    content: '☠️';
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 4rem; opacity: 0.15; pointer-events: none;
+  }
+  .player-card.me {
+    border: 2px solid var(--sheriff-gold);
+    box-shadow: 0 0 18px rgba(214, 158, 46, 0.3);
+  }
+  .player-card.mafia-revealed { border-color: var(--mafia-red); }
+  .player-card.town-revealed { border-color: var(--town-blue); }
 
-    .panel {
-      background: var(--surface-color);
-      border: 1px solid var(--surface-border);
-      border-radius: var(--radius);
-      padding: 24px;
-    }
+  /* шапка карточки */
+  .player-header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding-bottom: 10px; border-bottom: 1px solid var(--border);
+  }
+  .player-name {
+    font-weight: bold; font-size: 1.05rem;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .me-badge {
+    font-size: 0.7rem; font-weight: bold; padding: 2px 7px;
+    border-radius: 5px; background: var(--sheriff-gold); color: #000;
+  }
 
-    /* Экран входа */
-    .entry-box {
-      max-width: 460px;
-      margin: 40px auto;
-    }
+  /* === КАРТА РОЛИ (скрытая) === */
+  .role-card {
+    position: relative; border-radius: 10px; padding: 14px;
+    text-align: center; cursor: pointer;
+    background: repeating-linear-gradient(
+      -45deg,
+      rgba(30, 35, 48, 0.85), rgba(30, 35, 48, 0.85) 10px,
+      rgba(22, 26, 36, 0.92) 10px, rgba(22, 26, 36, 0.92) 20px
+    );
+    border: 1px dashed #4a5568;
+    transition: all 0.3s ease;
+  }
+  .role-card.revealed {
+    background: linear-gradient(135deg, rgba(45, 55, 72, 0.9), rgba(26, 32, 44, 0.95));
+    border: 1px solid var(--border);
+    cursor: default;
+  }
+  .role-card.revealed.mafia {
+    border-color: var(--mafia-red);
+    box-shadow: 0 0 16px rgba(197, 48, 48, 0.3);
+  }
+  .role-card.revealed.town {
+    border-color: var(--town-blue);
+  }
+  .role-card.revealed.sheriff {
+    border-color: var(--sheriff-gold);
+    box-shadow: 0 0 16px rgba(214, 158, 46, 0.3);
+  }
+  .role-card.revealed.doctor {
+    border-color: var(--doctor-green);
+  }
+  .role-card.revealed.don {
+    border-color: var(--don-purple);
+    box-shadow: 0 0 16px rgba(128, 90, 213, 0.35);
+  }
+  .role-emoji { font-size: 2rem; margin-bottom: 4px; }
+  .role-title { font-size: 1.1rem; font-weight: bold; letter-spacing: 1px; }
+  .role-desc { font-size: 0.82rem; color: var(--muted); margin-top: 6px; line-height: 1.4; }
+  .role-locked-hint { font-size: 0.9rem; color: var(--muted); font-style: italic; }
 
-    .entry-box h1 { font-size: 1.6rem; margin-bottom: 8px; text-align: center; }
-    .entry-box p { color: var(--text-muted); font-size: 0.9rem; text-align: center; margin-bottom: 24px; }
+  /* === СТАТУС-ПАНЕЛЬ === */
+  .status-bar {
+    display: flex; gap: 8px; flex-wrap: wrap;
+    padding-top: 8px; border-top: 1px solid var(--border);
+  }
+  .status-pill {
+    font-size: 0.75rem; padding: 3px 8px; border-radius: 6px;
+    background: #252a36; border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .status-pill.alive { color: #9ae6b4; border-color: #2f855a; }
+  .status-pill.dead { color: #feb2b2; border-color: #742a2a; }
+  .status-pill.speaking { color: #f6e05e; border-color: #744210; }
 
-    .form-group { margin-bottom: 14px; }
-    .form-group label { display: block; font-size: 0.85rem; color: var(--text-muted); margin-bottom: 6px; }
+  /* === КНОПКА ГОЛОСА === */
+  .vote-btn {
+    width: 100%; margin-top: 6px; padding: 8px;
+    background: #2d3748; border: 1px solid #4a5568;
+    color: #e2e8f0;
+  }
+  .vote-btn:hover { background: #4a5568; }
+  .vote-btn.my-choice {
+    background: #742a2a; border-color: var(--mafia-red-glow);
+    color: #fed7d7;
+    box-shadow: 0 0 10px rgba(229, 62, 62, 0.35);
+  }
 
-    input, select {
-      width: 100%;
-      background: rgba(13, 13, 17, 0.95);
-      border: 1px solid var(--surface-border);
-      border-radius: 8px;
-      padding: 11px 14px;
-      color: var(--text-main);
-      font-size: 0.95rem;
-    }
+  /* === ТОСТЫ === */
+  .toast-container {
+    position: fixed; top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 10000; display: flex; flex-direction: column;
+    align-items: center; gap: 12px;
+    width: 90%; max-width: 480px; pointer-events: none;
+  }
+  .game-toast {
+    width: 100%;
+    background: rgba(17, 22, 32, 0.97);
+    border: 2px solid var(--sheriff-gold);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.9), 0 0 25px rgba(214, 158, 46, 0.35);
+    color: #fff; padding: 18px 22px; border-radius: 14px;
+    font-size: 1.08rem; font-weight: 500; text-align: center;
+    line-height: 1.45; backdrop-filter: blur(10px);
+    pointer-events: auto; cursor: pointer;
+    animation: toastPopCenter 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    transition: opacity 0.35s ease, transform 0.35s ease;
+  }
+  .game-toast.mafia { border-color: var(--mafia-red); box-shadow: 0 20px 50px rgba(0,0,0,.9), 0 0 25px rgba(197,48,48,.4); }
+  .game-toast.town { border-color: var(--town-blue); box-shadow: 0 20px 50px rgba(0,0,0,.9), 0 0 25px rgba(49,130,206,.4); }
+  .game-toast.hiding { opacity: 0; transform: scale(0.9); }
+  @keyframes toastPopCenter {
+    from { opacity: 0; transform: scale(0.85); }
+    to { opacity: 1; transform: scale(1); }
+  }
 
-    input:focus, select:focus { outline: none; border-color: var(--accent); }
+  /* === ЛОББИ === */
+  .lobby-overlay {
+    position: fixed; inset: 0; background: rgba(8, 10, 14, 0.97);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 1000; padding: 20px;
+  }
+  .lobby-box {
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-top: 4px solid var(--mafia-red);
+    border-radius: 14px; padding: 28px;
+    max-width: 440px; width: 100%;
+    display: flex; flex-direction: column; gap: 14px; text-align: center;
+    backdrop-filter: blur(10px);
+  }
+  .lobby-box h2 {
+    color: var(--mafia-red-glow); font-size: 1.6rem;
+    letter-spacing: 2px; text-transform: uppercase;
+  }
+  .lobby-box input, .lobby-box select {
+    width: 100%; padding: 11px 14px; font-size: 1rem;
+    background: #14171f; color: var(--text);
+    border: 1px solid #4a5568; border-radius: 8px; outline: none;
+  }
+  .lobby-box input:focus, .lobby-box select:focus { border-color: var(--mafia-red); }
+  .lobby-divider { color: var(--muted); font-size: 0.85rem; margin: 4px 0; }
+  .join-row { display: flex; gap: 8px; }
+  .join-row input {
+    text-transform: uppercase; letter-spacing: 2px;
+    text-align: center; font-weight: bold;
+  }
 
-    .btn {
-      width: 100%;
-      padding: 12px;
-      border-radius: 9px;
-      border: none;
-      font-weight: 700;
-      font-size: 0.95rem;
-      cursor: pointer;
-      transition: 0.2s;
-    }
+  /* === СЕТКА РОЛЕЙ (в лобби) === */
+  .roles-preview {
+    display: grid; grid-template-columns: repeat(2, 1fr);
+    gap: 8px; margin-top: 6px;
+  }
+  .role-preview-item {
+    background: #14171f; border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 10px;
+    font-size: 0.82rem; text-align: left;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .role-preview-item .emoji { font-size: 1.2rem; }
 
-    .btn-primary { background: var(--accent); color: #fff; }
-    .btn-primary:hover { background: var(--accent-hover); }
-    .btn-secondary { background: rgba(255, 255, 255, 0.08); color: var(--text-main); margin-top: 10px; }
-    .btn-secondary:hover { background: rgba(255, 255, 255, 0.14); }
-    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-
-    .divider {
-      text-align: center;
-      margin: 18px 0;
-      color: var(--text-muted);
-      font-size: 0.82rem;
-      position: relative;
-    }
-
-    /* Лобби */
-    .lobby-grid {
-      display: grid;
-      grid-template-columns: 1fr 1.3fr;
-      gap: 20px;
-    }
-
-    @media (max-width: 820px) { .lobby-grid { grid-template-columns: 1fr; } }
-
-    .players-list {
-      list-style: none;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      margin-top: 14px;
-    }
-
-    .player-item {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 10px 14px;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid var(--surface-border);
-      border-radius: 10px;
-      font-size: 0.92rem;
-    }
-
-    .host-tag {
-      font-size: 0.72rem;
-      background: rgba(225, 29, 72, 0.2);
-      color: #fda4af;
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-weight: 700;
-    }
-
-    .role-counter {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 8px 0;
-      border-bottom: 1px solid var(--surface-border);
-      font-size: 0.9rem;
-    }
-
-    .counter-controls { display: flex; align-items: center; gap: 10px; }
-    .counter-btn {
-      width: 28px;
-      height: 28px;
-      border-radius: 6px;
-      border: 1px solid var(--surface-border);
-      background: rgba(255, 255, 255, 0.06);
-      color: #fff;
-      cursor: pointer;
-      font-weight: 700;
-    }
-
-    /* Игровой стол */
-    .game-top-bar {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 12px;
-      margin-bottom: 20px;
-    }
-
-    .phase-banner {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-
-    .phase-badge {
-      padding: 6px 14px;
-      border-radius: 999px;
-      font-weight: 800;
-      font-size: 0.9rem;
-      text-transform: uppercase;
-    }
-
-    .badge-day { background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4); }
-    .badge-night { background: rgba(99, 102, 241, 0.2); color: #a5b4fc; border: 1px solid rgba(99, 102, 241, 0.4); }
-    .badge-vote { background: rgba(225, 29, 72, 0.2); color: #fda4af; border: 1px solid rgba(225, 29, 72, 0.4); }
-
-    .timer-box {
-      font-size: 1.4rem;
-      font-weight: 800;
-      font-variant-numeric: tabular-nums;
-      color: var(--accent);
-    }
-
-    .game-layout {
-      display: grid;
-      grid-template-columns: 300px 1fr;
-      gap: 20px;
-    }
-
-    @media (max-width: 860px) { .game-layout { grid-template-columns: 1fr; } }
-
-    /* Карточка моей роли */
-    .my-role-card {
-      text-align: center;
-      border: 1px solid rgba(225, 29, 72, 0.35);
-      position: relative;
-    }
-
-    .my-role-icon { font-size: 3rem; margin: 10px 0; }
-    .my-role-name { font-size: 1.3rem; font-weight: 800; margin-bottom: 6px; }
-    .my-role-desc { font-size: 0.85rem; color: var(--text-muted); margin-top: 12px; }
-
-    .role-hidden-blur {
-      filter: blur(8px);
-      user-select: none;
-      transition: 0.25s;
-    }
-
-    /* Сетка игроков за столом */
-    .seats-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-      gap: 12px;
-    }
-
-    .seat-card {
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid var(--surface-border);
-      border-radius: 12px;
-      padding: 16px;
-      text-align: center;
-      transition: 0.2s;
-      position: relative;
-    }
-
-    .seat-card.dead {
-      opacity: 0.45;
-      background: rgba(0, 0, 0, 0.4);
-    }
-
-    .seat-card.selectable {
-      cursor: pointer;
-      border-color: rgba(225, 29, 72, 0.5);
-    }
-
-    .seat-card.selectable:hover {
-      background: rgba(225, 29, 72, 0.15);
-      transform: translateY(-2px);
-    }
-
-    .seat-card.selected {
-      border-color: var(--accent);
-      background: rgba(225, 29, 72, 0.25);
-      box-shadow: 0 0 15px rgba(225, 29, 72, 0.3);
-    }
-
-    .seat-avatar { font-size: 1.8rem; margin-bottom: 6px; }
-    .seat-name { font-weight: 700; font-size: 0.95rem; }
-    .seat-status { font-size: 0.78rem; color: var(--text-muted); margin-top: 4px; }
-
-    .narrator-box {
-      background: rgba(225, 29, 72, 0.08);
-      border: 1px solid rgba(225, 29, 72, 0.25);
-      border-radius: 10px;
-      padding: 14px 16px;
-      margin-bottom: 18px;
-      font-size: 0.95rem;
-    }
-
-    .host-controls {
-      display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-      margin-top: 18px;
-      padding-top: 16px;
-      border-top: 1px solid var(--surface-border);
-    }
-        .video-box {
-      width: 100%;
-      aspect-ratio: 4 / 3;
-      background: #09090d;
-      border-radius: 9px;
-      overflow: hidden;
-      margin-bottom: 8px;
-      position: relative;
-      display: grid;
-      place-items: center;
-      border: 1px solid var(--surface-border);
-    }
-
-    .video-box video {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      transform: scaleX(-1);
-    }
-
-    .night-blindfold {
-      position: absolute;
-      inset: 0;
-      background: rgba(8, 9, 16, 0.96);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      font-size: 0.8rem;
-      color: var(--text-muted);
-      gap: 4px;
-    }
-
-    .media-toolbar {
-      display: flex;
-      gap: 8px;
-      justify-content: center;
-      margin-top: 14px;
-      padding-top: 12px;
-      border-top: 1px solid var(--surface-border);
-    }
-
-    .btn-media {
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid var(--surface-border);
-      color: var(--text-main);
-      padding: 8px 12px;
-      border-radius: 8px;
-      cursor: pointer;
-      font-size: 0.85rem;
-      font-weight: 600;
-    }
-
-    .btn-media.off {
-      background: rgba(239, 68, 68, 0.2);
-      border-color: rgba(239, 68, 68, 0.4);
-      color: #fca5a5;
-    }
-  </style>
+  /* Адаптив */
+  @media (max-width: 600px) {
+    body { padding: 12px; }
+    header { padding: 12px; }
+    h1 { font-size: 1.1rem; }
+    .players-grid { grid-template-columns: 1fr; }
+    .roles-preview { grid-template-columns: 1fr; }
+  }
+</style>
 </head>
 <body>
 
-  <header>
-    <div class="nav-container">
-      <a href="../" class="brand">
-        <span class="brand-icon">🎭</span>
-        <span>Вечер с мафией</span>
-      </a>
-      <div id="roomHeaderInfo" class="room-pill hidden">
-        <span>Комната: <strong id="headerRoomCode">----</strong></span>
-        <button class="btn-copy" id="copyInviteBtn">📋 Ссылка</button>
-      </div>
+<div id="toastContainer" class="toast-container"></div>
+
+<!-- === ЛОББИ === -->
+<div class="lobby-overlay" id="lobbyOverlay">
+  <div class="lobby-box">
+    <h2>🕵️ Мафия: Нуар</h2>
+    <p style="color: var(--muted); font-size: 0.9rem;">
+      Введи ник, создай комнату или войди по коду
+    </p>
+
+    <input type="text" id="nickInput" placeholder="Твой никнейм" maxlength="18" />
+
+    <select id="presetSelect">
+      <option value="classic">🕵️ Классика (Мафия, Дон, Шериф, Доктор, Мирные)</option>
+      <option value="advanced">🎭 Продвинутая (Маньяк, Любовница, Путана)</option>
+      <option value="custom">🛠 Мой пак ролей</option>
+    </select>
+
+    <div class="roles-preview" id="rolesPreview"></div>
+
+    <button class="primary" style="padding: 12px;" onclick="createRoom()">
+      🚀 Создать комнату
+    </button>
+
+    <div class="lobby-divider">— ИЛИ ВОЙТИ —</div>
+
+    <div class="join-row">
+      <input type="text" id="roomCodeInput" placeholder="КОД" maxlength="6" />
+      <button class="town" style="white-space: nowrap;" onclick="joinRoom()">
+        Войти →
+      </button>
     </div>
-  </header>
+  </div>
+</div>
 
-  <main>
-    <!-- 1. ЭКРАН ВХОДА -->
-    <section id="entryView" class="panel entry-box">
-      <h1>Вход в игру</h1>
-      <p>Введите ваше имя, чтобы создать новую комнату или присоединиться по коду.</p>
+<!-- === HEADER === -->
+<header>
+  <h1 onclick="leaveRoom()" style="cursor: pointer;" title="Выйти">
+    🕵️ Мафия: Нуар
+  </h1>
+  <div class="controls">
+    <div class="room-badge" id="roomBadge" onclick="copyInviteLink()">
+      📋 Код: ----
+    </div>
+    <div class="seats-badge" id="seatsCounter">Игроков: 0</div>
+    <button class="primary host-only" onclick="startGame()">🎲 Начать игру</button>
+    <button class="secondary host-only" onclick="fillWithBots()">🤖 +Боты</button>
+  </div>
+</header>
 
-      <div class="form-group">
-        <label>Ваш игровой никнейм</label>
-        <input type="text" id="playerNameInput" placeholder="Например: Тразин" maxlength="20" />
-      </div>
-      <div class="form-group">
-        <label>Режим ведущего (при создании комнаты)</label>
-        <select id="moderatorModeSelect">
-          <option value="auto">🤖 Автоведущий (вы играете со всеми)</option>
-          <option value="manual">🎙️ Я — живой ведущий (управляю столом)</option>
-        </select>
-      </div>
-      <button class="btn btn-primary" id="createRoomBtn">+ Создать новую комнату</button>
+<!-- === ФАЗА === -->
+<div class="cycle-bar" id="cycleBar">
+  <div class="phase-info">
+    <div class="phase-title" id="phaseTitle">Ожидание игроков</div>
+    <div class="phase-desc" id="phaseDesc">Хост нажмёт «Начать игру», когда все зайдут</div>
+  </div>
+  <div class="phase-controls">
+    <div class="timer-box">
+      <span class="timer-display" id="timerDisplay">--:--</span>
+      <button class="secondary" onclick="startOrResetTimer()">▶ Ход</button>
+      <button class="secondary" onclick="nextPhase()">⏭ Дальше</button>
+    </div>
+  </div>
+</div>
 
-      <div class="divider">или войти по коду</div>
+<!-- === ИГРОКИ === -->
+<div class="players-grid" id="playersGrid"></div>
 
-      <div class="form-group">
-        <input type="text" id="joinCodeInput" placeholder="Код комнаты (например: A7X9)" maxlength="6" style="text-transform:uppercase;" />
-      </div>
-      <button class="btn btn-secondary" id="joinRoomBtn">Войти в комнату</button>
-    </section>
+<script>
+/* ============================================================
+   МАФИЯ: НУАР — базовый каркас
+   Здесь только логика. Подключи свой Supabase-код из Бункера
+   (dbGetRoom, dbSaveRoom, mutateState, enterGameScreen и т.д.)
+   ============================================================ */
 
-    <!-- 2. ЭКРАН ЛОББИ -->
-    <section id="lobbyView" class="lobby-grid hidden">
-      <div class="panel">
-        <h2>👥 Игроки в лобби (<span id="lobbyPlayerCount">0</span>)</h2>
-        <p style="font-size:0.85rem; color:var(--text-muted); margin-top:4px;">
-          Отправьте ссылку друзьям, чтобы они зашли в комнату.
-        </p>
-        <ul class="players-list" id="lobbyPlayersList"></ul>
-        <button class="btn btn-secondary" id="tgShareBtn" style="margin-top:16px;">
-          ✈️ Позвать игроков из Telegram
-        </button>
-      </div>
+/* --- 1. РОЛИ --- */
+const ROLES = {
+  mafia:     { key: 'mafia',     name: 'Мафия',     emoji: '🔪', team: 'mafia', color: 'mafia',
+               desc: 'Ночью вместе с мафией убиваешь одного игрока. Днём притворяешься мирным.' },
+  don:       { key: 'don',       name: 'Дон',       emoji: '👑', team: 'mafia', color: 'don',
+               desc: 'Глава мафии. Ночью выбирает жертву, днём может отменить голос против мафии.' },
+  sheriff:   { key: 'sheriff',   name: 'Шериф',     emoji: '🔍', team: 'town',  color: 'sheriff',
+               desc: 'Ночью проверяешь одного игрока. Узнаёшь, мафия он или нет.' },
+  doctor:    { key: 'doctor',    name: 'Доктор',    emoji: '💉', team: 'town',  color: 'doctor',
+               desc: 'Ночью лечишь одного игрока. Если его убьют — он выживет.' },
+  civilian:  { key: 'civilian',  name: 'Мирный',    emoji: '👤', team: 'town',  color: 'town',
+               desc: 'У тебя нет способностей. Твоё оружие — логика и голосование днём.' },
+  maniac:    { key: 'maniac',    name: 'Маньяк',    emoji: '🪓', team: 'neutral', color: 'mafia',
+               desc: 'Ночью убиваешь одного игрока. Побеждаешь, если останешься один.' },
+  lover:     { key: 'lover',     name: 'Любовница', emoji: '💋', team: 'town',  color: 'doctor',
+               desc: 'Ночью «отвлекаешь» игрока — он не может использовать способность.' },
+};
 
-      <div class="panel">
-        <h2>⚙️ Настройка колоды ролей</h2>
-        <div id="hostSettingsBlock" class="hidden">
-          <p style="font-size:0.85rem; color:var(--text-muted); margin: 6px 0 14px;">
-            Выбрано ролей: <strong id="totalSelectedRoles">0</strong> (должно совпадать с числом игроков)
-          </p>
-          <div id="roleCountersList"></div>
-          <button type="button" class="btn btn-secondary" id="addBotBtn" style="margin-top:12px;">
-            🤖 Добавить бота в лобби
-          </button>
-          <button class="btn btn-primary" id="startGameBtn" style="margin-top:18px;" disabled>
-            🎭 Раздать роли и начать игру
-          </button>
-        </div>
+const PRESETS = {
+  classic:  { name: 'Классика',     mafia: 2, don: 1, sheriff: 1, doctor: 1, civilian: 'rest' },
+  advanced: { name: 'Продвинутая',  mafia: 2, don: 1, sheriff: 1, doctor: 1, maniac: 1, lover: 1, civilian: 'rest' },
+};
 
-        <div id="guestWaitBlock">
-          <p style="color:var(--text-muted); margin-top:12px;">
-            Ожидаем, пока хост настроит колоду и запустит партию...
-          </p>
-        </div>
-      </div>
-    </section>
+let selectedPreset = 'classic';
 
-    <!-- 3. ИГРОВОЙ СТОЛ -->
-    <section id="gameView" class="hidden">
-      <div class="game-top-bar panel">
-        <div class="phase-banner">
-          <span class="phase-badge badge-day" id="phaseBadge">☀️ День 1</span>
-          <strong id="phaseTitle">Знакомство и обсуждение</strong>
-        </div>
-        <div class="timer-box" id="timerDisplay">01:00</div>
-      </div>
+function renderRolesPreview() {
+  const preset = PRESETS[selectedPreset] || PRESETS.classic;
+  const el = document.getElementById('rolesPreview');
+  el.innerHTML = Object.entries(preset)
+    .filter(([k, v]) => k !== 'name' && v !== 'rest')
+    .map(([k, count]) => {
+      const r = ROLES[k];
+      return `<div class="role-preview-item">
+        <span class="emoji">${r.emoji}</span>
+        <span><b>${r.name}</b> × ${count}</span>
+      </div>`;
+    }).join('') + `<div class="role-preview-item">
+      <span class="emoji">👤</span><span><b>Мирные</b> — остальные</span>
+    </div>`;
+}
 
-      <div class="game-layout">
-        <!-- Левая колонка: карта игрока -->
-        <aside class="panel my-role-card" id="myRoleCard">
-          <div style="font-size:0.78rem; color:var(--text-muted);">ВАША КАРТА (нажмите, чтобы скрыть/показать)</div>
-          <div id="roleSecretContent">
-            <div class="my-role-icon" id="myRoleIcon">❓</div>
-            <div class="my-role-name" id="myRoleName">Загрузка...</div>
-            <span class="badge" id="myRoleTeam">---</span>
-            <p class="my-role-desc" id="myRoleDesc"></p>
-            <div id="mafiaAlliesBox" class="hidden" style="margin-top:14px; padding-top:10px; border-top:1px solid var(--surface-border); font-size:0.85rem; color:#fda4af;"></div>
-          </div>
-            <div class="media-toolbar" onclick="event.stopPropagation()">
-            <button class="btn-media" id="toggleCamBtn">📷 Камера вкл</button>
-            <button class="btn-media" id="toggleMicBtn">🎙️ Микро вкл</button>
-          </div>
-        </aside>
+document.getElementById('presetSelect').addEventListener('change', (e) => {
+  selectedPreset = e.target.value;
+  renderRolesPreview();
+});
+renderRolesPreview();
 
-        <!-- Правая колонка: автоведущий и игроки -->
-        <div class="panel">
-          <div class="narrator-box" id="narratorText">
-            🎙️ <strong>Автоведущий:</strong> Добро пожаловать в город! Изучите свои роли и начинайте обсуждение.
-          </div>
+/* --- 2. ФАЗЫ --- */
+const PHASES = [
+  { id: 'lobby',  title: 'Ожидание игроков', desc: 'Хост нажмёт «Начать игру»', type: 'lobby', duration: 0 },
+  { id: 'night1', title: '🌙 Ночь 1: Знакомство', desc: 'Мафия знакомится. Шериф и Доктор делают первые ходы.', type: 'night', duration: 45 },
+  { id: 'day1',   title: '☀️ День 1: Обсуждение', desc: 'Все обсуждают, кто мог быть мафией.', type: 'day', duration: 120 },
+  { id: 'vote1',  title: '🗳️ Голосование 1', desc: 'Голосуем за изгнание. Большинство голосов изгоняет игрока.', type: 'vote', duration: 60 },
+  { id: 'night2', title: '🌙 Ночь 2', desc: 'Мафия снова выбирает жертву.', type: 'night', duration: 45 },
+  { id: 'day2',   title: '☀️ День 2: Обсуждение', desc: 'Обсуждаем ночные события.', type: 'day', duration: 120 },
+  { id: 'vote2',  title: '🗳️ Голосование 2', desc: 'Голосуем за изгнание.', type: 'vote', duration: 60 },
+  { id: 'final',  title: '🏁 Финал', desc: 'Игра окончена. Раскрываем роли!', type: 'final', duration: 0 },
+];
 
-          <div class="seats-grid" id="seatsGrid"></div>
+/* --- 3. СОСТОЯНИЕ --- */
+let myId = localStorage.getItem('mafia_uid') || ('u_' + Math.random().toString(36).substr(2, 9));
+localStorage.setItem('mafia_uid', myId);
+let roomCode = '';
+let roomData = null;
+let syncInterval = null;
+let localTimerInterval = null;
+let isSaving = false;
 
-          <div id="hostGameControls" class="host-controls hidden">
-            <button class="btn btn-primary" id="nextPhaseBtn" style="width:auto; padding:10px 18px;">⏭️ Следующая фаза</button>
-            <button class="btn btn-secondary" id="addTimeBtn" style="width:auto; padding:10px 16px; margin-top:0;">⏱️ Таймер +30с</button>
-            <button class="btn btn-secondary" id="restartLobbyBtn" style="width:auto; padding:10px 16px; margin-top:0;">🔄 Новая партия</button>
-          </div>
-        </div>
-      </div>
-    </section>
-  </main>
+/* --- 4. SUPABASE (скопируй из Бункера) --- */
+const SUPABASE_URL = 'https://uwdyohfwcgbmasbiizml.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV3ZHlvaGZ3Y2dibWFzYmlpem1sIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxNjgwOTUsImV4cCI6MjExMTc0NDA5NX0.kc6InQ1v1zI2ccWTnpLlKe5x8oyNbv6cPgOHKC19Pyg';
 
-  <script src="../roles.js"></script>
-  <script type="module">
-    import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-    // Ваши ключи из Supabase:
-    const SUPABASE_URL = "https://uwdyohfwcgbmasbiizml.supabase.co";
-    const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV3ZHlvaGZ3Y2dibWFzYmlpem1sIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxNjgwOTUsImV4cCI6MjExMTc0NDA5NX0.kc6InQ1v1zI2ccWTnpLlKe5x8oyNbv6cPgOHKC19Pyg";
+async function dbGetRoom(code) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rooms?code=eq.${code}&select=data`, {
+    headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
+  });
+  if (!res.ok) throw new Error('Ошибка сети: ' + res.status);
+  const rows = await res.json();
+  return rows.length ? rows[0].data : null;
+}
 
-    const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
-        // Дальше пойдет код игрового движка...
-        // --- СОСТОЯНИЕ ПРИЛОЖЕНИЯ ---
-    let clientId = localStorage.getItem("mafia_client_id");
-    if (!clientId) {
-      clientId = "user_" + Math.random().toString(36).substring(2, 10);
-      localStorage.setItem("mafia_client_id", clientId);
-    }
-
-    let currentRoom = null;
-    let players = [];
-    let selectedRolesCount = { mafia: 1, commissar: 1, doctor: 1, civilian: 2 };
-    let timerInterval = null;
-        // --- МЕДИА (КАМЕРЫ И МИКРОФОНЫ ЧЕРЕЗ PEERJS) ---
-    let peer = null;
-    let localStream = null;
-    const remoteStreams = {}; // clientId -> MediaStream
-    let camEnabled = true;
-    let micEnabled = true;
-
-    async function initMediaAndPeer(roomCode) {
-      if (peer) return;
-      try {
-        localStream = await navigator.mediaDevices.getUserMedia({
-          video: { width: 320, height: 240, frameRate: 20 },
-          audio: true
-        });
-      } catch (e) {
-        console.warn("Камера недоступна, создаем заглушку для приема видео:", e);
-        const canvas = document.createElement("canvas");
-        canvas.width = 320;
-        canvas.height = 240;
-        const ctx = canvas.getContext("2d");
-        ctx.fillStyle = "#09090d";
-        ctx.fillRect(0, 0, 320, 240);
-        localStream = canvas.captureStream(5);
-        camEnabled = false;
-        micEnabled = false;
-        updateMediaButtons();
-      }
-
-      const peerId = `vecher_${roomCode}_${clientId}`;
-      const stunAddr = ["stun", "https://google.com", "19302"].join(":");
-      peer = new window.Peer(peerId, {
-        config: { iceServers: [{ urls: stunAddr }] }
-      });
-
-      peer.on("open", () => {
-        connectToAllPeers(roomCode);
-      });
-
-      peer.on("call", (call) => {
-        call.answer(localStream);
-        const callerClientId = call.peer.replace(`vecher_${roomCode}_`, "");
-        call.on("stream", (stream) => {
-          remoteStreams[callerClientId] = stream;
-          attachStreamsToVideos();
-        });
-      });
-    }
-
-    function connectToAllPeers(roomCode) {
-      if (!peer || !peer.open || !localStream) return;
-      players.forEach((p) => {
-        if (p.client_id !== clientId && !p.client_id.startsWith("bot_") && !remoteStreams[p.client_id]) {
-          const targetPeerId = `vecher_${roomCode}_${p.client_id}`;
-          const call = peer.call(targetPeerId, localStream);
-          if (call) {
-            call.on("stream", (stream) => {
-              remoteStreams[p.client_id] = stream;
-              attachStreamsToVideos();
-            });
-          }
-        }
-      });
-    }
-
-    function attachStreamsToVideos() {
-      const me = players.find(p => p.client_id === clientId);
-      const isNight = currentRoom?.phase === "night";
-      const amIMafia = me?.role_json?.team === "mafia";
-
-      players.forEach((p) => {
-        const videoEl = document.getElementById(`video_${p.client_id}`);
-        if (!videoEl) return;
-
-        const isMe = p.client_id === clientId;
-        const stream = isMe ? localStream : remoteStreams[p.client_id];
-
-        if (stream && videoEl.srcObject !== stream) {
-          videoEl.srcObject = stream;
-        }
-
-        // Ночью отключаем звук и видео от всех, кроме мафии (если я сам мафия)
-        const canSeeAtNight = isMe || (amIMafia && p.role_json?.team === "mafia");
-        videoEl.muted = isMe || (isNight && !canSeeAtNight);
-      });
-    }
-
-    function updateMediaButtons() {
-      const camBtn = document.getElementById("toggleCamBtn");
-      const micBtn = document.getElementById("toggleMicBtn");
-      camBtn.textContent = camEnabled ? "📷 Камера вкл" : "📷 Камера выкл";
-      camBtn.classList.toggle("off", !camEnabled);
-      micBtn.textContent = micEnabled ? "🎙️ Микро вкл" : "🎙️ Микро выкл";
-      micBtn.classList.toggle("off", !micEnabled);
-    }
-
-    document.getElementById("toggleCamBtn").addEventListener("click", () => {
-      if (!localStream) return;
-      camEnabled = !camEnabled;
-      localStream.getVideoTracks().forEach(t => (t.enabled = camEnabled));
-      updateMediaButtons();
+async function dbSaveRoom(code, state, isNew = false) {
+  isSaving = true;
+  try {
+    const url = isNew ? `${SUPABASE_URL}/rest/v1/rooms` : `${SUPABASE_URL}/rest/v1/rooms?code=eq.${code}`;
+    const method = isNew ? 'POST' : 'PATCH';
+    const body = isNew ? { code, data: state } : { data: state, updated_at: new Date().toISOString() };
+    const res = await fetch(url, {
+      method,
+      headers: {
+        'apikey': SUPABASE_KEY,
+        'Authorization': `Bearer ${SUPABASE_KEY}`,
+        'Content-Type': 'application/json',
+        'Prefer': 'return=minimal'
+      },
+      body: JSON.stringify(body)
     });
+    if (!res.ok) throw new Error('Ошибка сохранения: ' + res.status);
+    roomData = state;
+    renderAll();
+  } finally {
+    isSaving = false;
+  }
+}
 
-    document.getElementById("toggleMicBtn").addEventListener("click", () => {
-      if (!localStream) return;
-      micEnabled = !micEnabled;
-      localStream.getAudioTracks().forEach(t => (t.enabled = micEnabled));
-      updateMediaButtons();
-    });
+async function mutateState(fn) {
+  if (!roomCode) return;
+  const fresh = await dbGetRoom(roomCode);
+  if (!fresh) return;
+  fn(fresh);
+  await dbSaveRoom(roomCode, fresh, false);
+}
 
-    // Элементы интерфейса
-    const entryView = document.getElementById("entryView");
-    const lobbyView = document.getElementById("lobbyView");
-    const gameView = document.getElementById("gameView");
+/* --- 5. ЛОББИ --- */
+async function createRoom() {
+  const nick = document.getElementById('nickInput').value.trim() || 'Хост';
+  localStorage.setItem('mafia_nick', nick);
+  const btn = document.querySelector('button[onclick="createRoom()"]');
+  btn.textContent = 'Создание...'; btn.disabled = true;
 
-    // Подхватываем код комнаты из URL (?room=XXXX) при загрузке
-    window.addEventListener("DOMContentLoaded", () => {
-      const params = new URLSearchParams(window.location.search);
-      const codeFromUrl = params.get("room");
-      if (codeFromUrl) {
-        document.getElementById("joinCodeInput").value = codeFromUrl.toUpperCase();
-      }
-      const savedName = localStorage.getItem("mafia_player_name");
-      if (savedName) {
-        document.getElementById("playerNameInput").value = savedName;
-      }
-      renderRoleCounters();
-    });
-
-    function generateRoomCode() {
-      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-      return Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
-    }
-
-    // --- СОЗДАНИЕ И ВХОД В КОМНАТУ ---
-    document.getElementById("createRoomBtn").addEventListener("click", async () => {
-      const name = document.getElementById("playerNameInput").value.trim();
-      if (!name) return alert("Введите ваш игровой никнейм!");
-      localStorage.setItem("mafia_player_name", name);
-
-      const modMode = document.getElementById("moderatorModeSelect").value;
-      const code = generateRoomCode();
-      const { error: roomErr } = await sb.from("mafia_rooms").insert({
-        code: code,
-        host_id: clientId,
-        status: "lobby",
-        phase: "day",
-        day_number: 1,
-        moderator_mode: modMode
-      });
-
-      if (roomErr) return alert("Ошибка создания комнаты: " + roomErr.message);
-      await joinExistingRoom(code, name, true);
-    });
-
-    document.getElementById("joinRoomBtn").addEventListener("click", async () => {
-      const name = document.getElementById("playerNameInput").value.trim();
-      const code = document.getElementById("joinCodeInput").value.trim().toUpperCase();
-      if (!name) return alert("Введите ваш игровой никнейм!");
-      if (!code) return alert("Введите код комнаты!");
-      localStorage.setItem("mafia_player_name", name);
-
-      const { data: room, error } = await sb.from("mafia_rooms").select("*").eq("code", code).single();
-      if (error || !room) return alert("Комната не найдена! Проверьте код.");
-
-      await joinExistingRoom(code, name, room.host_id === clientId);
-    });
-
-    async function joinExistingRoom(code, name, isHost) {
-      await initMediaAndPeer(code);
-      const { error } = await sb.from("mafia_players").upsert({
-        room_code: code,
-        client_id: clientId,
-        name: name,
-        is_host: isHost
-      }, { onConflict: "room_code,client_id" });
-
-      if (error) return alert("Ошибка входа: " + error.message);
-
-      // Обновляем URL без перезагрузки страницы
-      const url = new URL(window.location);
-      url.searchParams.set("room", code);
-      window.history.pushState({}, "", url);
-
-      document.getElementById("headerRoomCode").textContent = code;
-      document.getElementById("roomHeaderInfo").classList.remove("hidden");
-
-      await syncRoomState(code);
-      subscribeToRoom(code);
-    }
-
-    // --- ПОДПИСКА REALTIME ---
-    function subscribeToRoom(code) {
-      sb.channel("room_" + code)
-        .on("postgres_changes", { event: "*", schema: "public", table: "mafia_rooms", filter: `code=eq.${code}` }, () => syncRoomState(code))
-        .on("postgres_changes", { event: "*", schema: "public", table: "mafia_players", filter: `room_code=eq.${code}` }, () => syncRoomState(code))
-        .subscribe();
-    }
-
-    async function syncRoomState(code) {
-      const [{ data: room }, { data: list }] = await Promise.all([
-        sb.from("mafia_rooms").select("*").eq("code", code).single(),
-        sb.from("mafia_players").select("*").eq("room_code", code).order("created_at", { ascending: true })
-      ]);
-
-      if (!room) return;
-      currentRoom = room;
-      players = list || [];
-
-      entryView.classList.add("hidden");
-      if (room.status === "lobby") {
-        lobbyView.classList.remove("hidden");
-        gameView.classList.add("hidden");
-        document.body.classList.remove("phase-night");
-        renderLobby();
-      } else {
-        lobbyView.classList.add("hidden");
-        gameView.classList.remove("hidden");
-        renderGame();
-      }
-    }
-
-    // --- ЛОГИКА ЛОББИ И СЧЕТЧИКОВ РОЛЕЙ ---
-    function renderRoleCounters() {
-      const container = document.getElementById("roleCountersList");
-      const allRoles = getAllRoles();
-      container.innerHTML = allRoles.map(role => {
-        const count = selectedRolesCount[role.id] || 0;
-        return `
-          <div class="role-counter">
-            <span>${role.icon} ${role.name} <small style="color:var(--text-muted)">(${role.teamLabel})</small></span>
-            <div class="counter-controls">
-              <button class="counter-btn" onclick="changeRoleCount('${role.id}', -1)">−</button>
-              <strong style="min-width:18px; text-align:center;">${count}</strong>
-              <button class="counter-btn" onclick="changeRoleCount('${role.id}', 1)">+</button>
-            </div>
-          </div>
-        `;
-      }).join("");
-      updateDeckValidation();
-    }
-
-    window.changeRoleCount = function(roleId, delta) {
-      const current = selectedRolesCount[roleId] || 0;
-      selectedRolesCount[roleId] = Math.max(0, current + delta);
-      renderRoleCounters();
-    };
-
-    function getPlayingParticipants() {
-      if (currentRoom?.moderator_mode === "manual") {
-        return players.filter(p => !p.is_host);
-      }
-      return players;
-    }
-
-    function updateDeckValidation() {
-      const totalRoles = Object.values(selectedRolesCount).reduce((a, b) => a + b, 0);
-      const participants = getPlayingParticipants();
-      document.getElementById("totalSelectedRoles").textContent = `${totalRoles} / ${participants.length}`;
-      const startBtn = document.getElementById("startGameBtn");
-      startBtn.disabled = !(participants.length >= 3 && totalRoles === participants.length);
-    }
-
-
-    function renderLobby() {
-      const amIHost = currentRoom.host_id === clientId;
-      document.getElementById("lobbyPlayerCount").textContent = players.length;
-
-      document.getElementById("lobbyPlayersList").innerHTML = players.map(p => `
-        <li class="player-item">
-          <span>${p.name} ${p.client_id === clientId ? "(Вы)" : ""}</span>
-          ${p.is_host ? `<span class="host-tag">Хост</span>` : ""}
-        </li>
-      `).join("");
-
-      if (amIHost) {
-        document.getElementById("hostSettingsBlock").classList.remove("hidden");
-        document.getElementById("guestWaitBlock").classList.add("hidden");
-        updateDeckValidation();
-      } else {
-        document.getElementById("hostSettingsBlock").classList.add("hidden");
-        document.getElementById("guestWaitBlock").classList.remove("hidden");
-      }
-    }
-
-    // Копирование ссылки и кнопка Telegram
-    document.getElementById("copyInviteBtn").addEventListener("click", () => {
-      navigator.clipboard.writeText(window.location.href);
-      alert("Ссылка на комнату скопирована!");
-    });
-
-    document.getElementById("tgShareBtn").addEventListener("click", () => {
-      const url = encodeURIComponent(window.location.href);
-      const text = encodeURIComponent("Собираю компанию в «Вечер с мафией»! Залетайте по ссылке:");
-      window.open(`https://t.me{url}&text=${text}`, "_blank");
-    });
-
-    // Старт партии и раздача ролей
-    document.getElementById("startGameBtn").addEventListener("click", async () => {
-      const allRolesMap = Object.fromEntries(getAllRoles().map(r => [r.id, r]));
-      const participants = getPlayingParticipants();
-      let deck = [];
-      for (const [roleId, count] of Object.entries(selectedRolesCount)) {
-        for (let i = 0; i < count; i++) deck.push(allRolesMap[roleId]);
-      }
-      // Перемешиваем колоду (Фишер-Йетс)
-      for (let i = deck.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [deck[i], deck[j]] = [deck[j], deck[i]];
-      }
-
-      // Назначаем роли играющим участникам
-      for (let i = 0; i < participants.length; i++) {
-        await sb.from("mafia_players").update({
-          role_json: deck[i],
-          is_alive: true,
-          target_id: null,
-          is_blocked: false
-        }).eq("id", participants[i].id);
-      }
-
-      // Если выбран живой ведущий — выдаем хосту спец-карту ведущего
-      if (currentRoom.moderator_mode === "manual") {
-        const hostPlayer = players.find(p => p.is_host);
-        if (hostPlayer) {
-          await sb.from("mafia_players").update({
-            role_json: {
-              id: "moderator",
-              name: "Ведущий игры",
-              team: "neutral",
-              teamLabel: "Ведущий",
-              icon: "🎙️",
-              nightAction: "none",
-              description: "Вы управляете ходом партии, видите роли всех игроков и можете исключать выбывших."
-            },
-            is_alive: true
-          }).eq("id", hostPlayer.id);
-        }
-      }
-
-      const timerEnd = new Date(Date.now() + 60 * 1000).toISOString();
-      await sb.from("mafia_rooms").update({
-        status: "playing",
-        phase: "day",
-        day_number: 1,
-        timer_end: timerEnd,
-        narrator_msg: "День 1. Все получили роли. Познакомьтесь и обсудите, кто вызывает подозрения!"
-      }).eq("code", currentRoom.code);
-    });
-       // --- ВСТАВЛЯТЬ СЮДА (Шаг 2: добавление ботов и авто-ходы) ---
-    const BOT_NAMES = ["Бот Вито", "Бот Сонни", "Бот Томми", "Бот Поли", "Бот Клеменца", "Бот Лука", "Бот Майкл", "Бот Карло"];
-
-    document.getElementById("addBotBtn").addEventListener("click", async () => {
-      const botIndex = players.filter(p => p.client_id.startsWith("bot_")).length;
-      const botName = BOT_NAMES[botIndex % BOT_NAMES.length] + ` #${botIndex + 1}`;
-      const botClientId = "bot_" + Math.random().toString(36).substring(2, 8);
-
-      await sb.from("mafia_players").insert({
-        room_code: currentRoom.code,
-        client_id: botClientId,
-        name: botName,
-        is_host: false
-      });
-    });
-
-    async function performBotActions(mode) {
-      const alivePlayers = players.filter(p => p.is_alive);
-      const aliveBots = alivePlayers.filter(p => p.client_id.startsWith("bot_"));
-
-      for (const bot of aliveBots) {
-        if (bot.is_blocked) continue;
-        if (mode === "vote" || (mode === "night" && bot.role_json?.nightAction !== "none")) {
-          const possibleTargets = alivePlayers.filter(p =>
-            bot.role_json?.nightAction === "heal" ? true : p.id !== bot.id
-          );
-          if (possibleTargets.length > 0) {
-            const randomTarget = possibleTargets[Math.floor(Math.random() * possibleTargets.length)];
-            await sb.from("mafia_players").update({ target_id: randomTarget.id }).eq("id", bot.id);
-          }
-        }
-      }
-      const { data: updated } = await sb.from("mafia_players").select("*").eq("room_code", currentRoom.code);
-      if (updated) players = updated;
-    }
-    // --- ИГРОВОЙ СТОЛ И АВТОВЕДУЩИЙ ---
-    document.getElementById("myRoleCard").addEventListener("click", () => {
-      document.getElementById("roleSecretContent").classList.toggle("role-hidden-blur");
-    });
-
-    function renderGame() {
-      const me = players.find(p => p.client_id === clientId);
-      if (!me || !me.role_json) return;
-
-      const role = me.role_json;
-      const amIHost = currentRoom.host_id === clientId;
-
-      // 1. Карточка моей роли
-      document.getElementById("myRoleIcon").textContent = role.icon;
-      document.getElementById("myRoleName").textContent = role.name;
-      document.getElementById("myRoleDesc").textContent = role.description;
-
-      const teamBadge = document.getElementById("myRoleTeam");
-      teamBadge.textContent = role.teamLabel;
-      teamBadge.className = `badge badge-${role.team}`;
-
-      // Напарники для мафии
-      const alliesBox = document.getElementById("mafiaAlliesBox");
-      if (role.team === "mafia") {
-        const allies = players.filter(p => p.role_json?.team === "mafia" && p.id !== me.id);
-        alliesBox.classList.remove("hidden");
-        alliesBox.innerHTML = allies.length
-          ? `<strong>Ваши союзники:</strong> ${allies.map(a => a.name).join(", ")}`
-          : "Вы единственный представитель мафии в городе.";
-      } else {
-        alliesBox.classList.add("hidden");
-      }
-
-      // 2. Шапка фазы и тема
-      const phaseBadge = document.getElementById("phaseBadge");
-      const phaseTitle = document.getElementById("phaseTitle");
-      document.body.classList.toggle("phase-night", currentRoom.phase === "night");
-
-      if (currentRoom.phase === "day") {
-        phaseBadge.className = "phase-badge badge-day";
-        phaseBadge.textContent = `☀️ День ${currentRoom.day_number}`;
-        phaseTitle.textContent = "Обсуждение за столом";
-      } else if (currentRoom.phase === "vote") {
-        phaseBadge.className = "phase-badge badge-vote";
-        phaseBadge.textContent = `⚖️ Голосование`;
-        phaseTitle.textContent = "Выберите, кто покинет город";
-      } else {
-        phaseBadge.className = "phase-badge badge-night";
-        phaseBadge.textContent = `🌙 Ночь ${currentRoom.day_number}`;
-        phaseTitle.textContent = "Город засыпает...";
-      }
-
-      document.getElementById("narratorText").innerHTML = `🎙️ <strong>Автоведущий:</strong> ${currentRoom.narrator_msg}`;
-      startLocalTimer(currentRoom.timer_end);
-
-      // 3. Сетка игроков и выбор цели
-      const canAct = me.is_alive && currentRoom.status === "playing" && (
-        (currentRoom.phase === "vote" && !me.is_blocked) ||
-        (currentRoom.phase === "night" && role.nightAction !== "none")
-      );
-
-      const amIManualMod = amIHost && currentRoom.moderator_mode === "manual";
-
-      document.getElementById("seatsGrid").innerHTML = players.map(p => {
-        if (amIManualMod && p.is_host) return "";
-
-        const isSelected = me.target_id === p.id;
-        const canSelectThis = amIManualMod
-          ? p.is_alive
-          : (canAct && p.is_alive && (role.nightAction === "heal" || p.id !== me.id));
-
-        const votesCount = currentRoom.phase === "vote"
-          ? players.filter(voter => voter.is_alive && voter.target_id === p.id).length
-          : 0;
-
-        let statusText = p.is_alive ? "В игре" : `💀 Выбыл (${p.role_json?.name || ""})`;
-        if (amIManualMod && p.is_alive) {
-          statusText = `${p.role_json?.icon || ""} ${p.role_json?.name || ""} (нажмите, чтобы вывести)`;
-        } else if (currentRoom.phase === "vote" && p.is_alive && votesCount > 0) {
-          statusText = `Голосов против: ${votesCount}`;
-        }
-
-        const isNight = currentRoom.phase === "night";
-        const isMe = p.client_id === clientId;
-        const amIMafia = me.role_json?.team === "mafia";
-        const hideVideo = !amIManualMod && isNight && !isMe && !(amIMafia && p.role_json?.team === "mafia");
-        const isBot = p.client_id.startsWith("bot_");
-
-        const videoHtml = `
-          <div class="video-box">
-            <span style="font-size:2rem; position:absolute;">${isBot ? "🤖" : "🎭"}</span>
-            <video id="video_${p.client_id}" autoplay playsinline ${isMe ? "muted" : ""} style="position:relative; z-index:1;"></video>
-            ${hideVideo ? `<div class="night-blindfold" style="z-index:2;"><span>🌙</span><span>Город спит</span></div>` : ""}
-          </div>
-        `;
-
-        const clickHandler = amIManualMod
-          ? (p.is_alive ? `eliminateByModerator('${p.id}', '${p.name}')` : "")
-          : (canSelectThis ? `selectTarget('${p.id}')` : "");
-
-        return `
-          <div class="seat-card ${!p.is_alive ? "dead" : ""} ${canSelectThis ? "selectable" : ""} ${isSelected ? "selected" : ""}"
-               onclick="${clickHandler}">
-            ${videoHtml}
-            <div class="seat-name">${p.name} ${p.id === me.id ? "(Вы)" : ""}</div>
-            <div class="seat-status">${statusText}</div>
-          </div>
-        `;
-      }).join("");
-
-      connectToAllPeers(currentRoom.code);
-      attachStreamsToVideos();
-
-      // 4. Кнопки управления хоста
-      const hostControls = document.getElementById("hostGameControls");
-      if (amIHost) {
-        hostControls.classList.remove("hidden");
-        document.getElementById("nextPhaseBtn").disabled = currentRoom.status === "finished";
-      } else {
-        hostControls.classList.add("hidden");
-        connectToAllPeers(currentRoom.code); attachStreamsToVideos();
-      }
-    }
-
-    // Выбор игрока (голосование или ночной ход)
-    window.selectTarget = async function(targetId) {
-      const me = players.find(p => p.client_id === clientId);
-      if (!me || !me.is_alive) return;
-
-      const newTarget = me.target_id === targetId ? null : targetId;
-      await sb.from("mafia_players").update({ target_id: newTarget }).eq("id", me.id);
-
-      // Мгновенная подсказка для Комиссара/Дона при ночной проверке
-      if (newTarget && currentRoom.phase === "night" && me.role_json.nightAction === "check") {
-        const targetPlayer = players.find(p => p.id === newTarget);
-        const isMafia = targetPlayer.role_json.team === "mafia";
-        alert(`🔍 Результат проверки: ${targetPlayer.name} — ${isMafia ? "МАФИЯ! 🔫" : "Мирный житель 🧑"}`);
+  try {
+    roomCode = Math.random().toString(36).substring(2, 6).toUpperCase();
+    const state = {
+      hostId: myId,
+      preset: selectedPreset,
+      phaseIdx: 0,
+      timerEnd: 0,
+      isPaused: false,
+      pausedRemaining: 0,
+      players: {
+        [myId]: { uid: myId, name: nick, order: 0, alive: true, role: null, roleRevealed: false, votedFor: null }
       }
     };
-    window.eliminateByModerator = async function(targetId, targetName) {
-      if (!confirm(`Вывести игрока ${targetName} из игры?`)) return;
-      await sb.from("mafia_players").update({ is_alive: false }).eq("id", targetId);
-      await checkWinCondition(`Ведущий вывел из игры ${targetName}. `);
-    };
-    // Таймер
-    function startLocalTimer(timerEndIso) {
-      if (timerInterval) clearInterval(timerInterval);
-      const display = document.getElementById("timerDisplay");
-      if (!timerEndIso) {
-        display.textContent = "00:00";
-        return;
-      }
+    await dbSaveRoom(roomCode, state, true);
+    enterGameScreen(roomCode);
+  } catch (e) {
+    btn.textContent = '🚀 Создать комнату'; btn.disabled = false;
+    alert('Не удалось создать комнату: ' + e.message);
+  }
+}
 
-      const update = () => {
-        const diff = Math.max(0, Math.floor((new Date(timerEndIso) - Date.now()) / 1000));
-        const mins = String(Math.floor(diff / 60)).padStart(2, "0");
-        const secs = String(diff % 60).padStart(2, "0");
-        display.textContent = `${mins}:${secs}`;
+async function joinRoom() {
+  const nick = document.getElementById('nickInput').value.trim() || 'Игрок';
+  const code = document.getElementById('roomCodeInput').value.trim().toUpperCase();
+  if (!code) return alert('Введи код комнаты!');
+  localStorage.setItem('mafia_nick', nick);
+
+  const btn = document.querySelector('button[onclick="joinRoom()"]');
+  btn.textContent = 'Подключение...'; btn.disabled = true;
+
+  try {
+    const state = await dbGetRoom(code);
+    if (!state) {
+      btn.textContent = 'Войти →'; btn.disabled = false;
+      return alert('Комната не найдена!');
+    }
+    roomCode = code;
+    if (!state.players[myId]) {
+      state.players[myId] = {
+        uid: myId, name: nick, order: Object.keys(state.players).length,
+        alive: true, role: null, roleRevealed: false, votedFor: null
       };
-      update();
-      timerInterval = setInterval(update, 1000);
+    } else {
+      state.players[myId].name = nick;
     }
-    document.getElementById("nextPhaseBtn").addEventListener("click", async () => {
-      if (currentRoom.moderator_mode === "manual") {
-        const nextIsNight = currentRoom.phase !== "night";
-        await sb.from("mafia_rooms").update({
-          phase: nextIsNight ? "night" : "day",
-          day_number: nextIsNight ? currentRoom.day_number : currentRoom.day_number + 1,
-          timer_end: new Date(Date.now() + 60 * 1000).toISOString(),
-          narrator_msg: nextIsNight ? "Город засыпает. Ведущий проводит ночь." : "Наступает утро. Ведущий объявляет итоги ночи."
-        }).eq("code", currentRoom.code);
-        return;
-      }
+    await dbSaveRoom(roomCode, state, false);
+    enterGameScreen(roomCode);
+  } catch (e) {
+    btn.textContent = 'Войти →'; btn.disabled = false;
+    alert('Ошибка входа: ' + e.message);
+  }
+}
 
-      // --- ПЕРЕКЛЮЧЕНИЕ ФАЗ ХОСТОМ (ЛОГИКА АВТОВЕДУЩЕГО) ---
-      if (currentRoom.phase === "day") {
-        // Переход ко дню голосования
-        await clearTargets();
-        await sb.from("mafia_rooms").update({
-          phase: "vote",
-          timer_end: new Date(Date.now() + 30 * 1000).toISOString(),
-          narrator_msg: "Время обсуждения вышло! Нажмите на карточку игрока, чтобы проголосовать за его исключение."
-        }).eq("code", currentRoom.code);
-      } else if (currentRoom.phase === "vote") {
-        await resolveDayVote();
-      } else if (currentRoom.phase === "night") {
-        await resolveNightActions();
-      }
+function enterGameScreen(code) {
+  document.getElementById('lobbyOverlay').style.display = 'none';
+  document.getElementById('roomBadge').textContent = `📋 Код: ${code}`;
+  window.history.replaceState({}, '', `?room=${code}`);
+
+  if (!syncInterval) {
+    syncInterval = setInterval(async () => {
+      if (isSaving || !roomCode) return;
+      try {
+        const fresh = await dbGetRoom(roomCode);
+        if (fresh && JSON.stringify(fresh) !== JSON.stringify(roomData)) {
+          roomData = fresh;
+          renderAll();
+        }
+      } catch (e) {}
+    }, 1000);
+  }
+  if (!localTimerInterval) {
+    localTimerInterval = setInterval(updateTimerDisplay, 300);
+  }
+}
+
+/* --- 6. СТАРТ ИГРЫ (раздача ролей) --- */
+function getSortedPlayers(state = roomData) {
+  if (!state || !state.players) return [];
+  return Object.values(state.players).sort((a, b) => a.order - b.order);
+}
+
+function isHost() { return roomData && roomData.hostId === myId; }
+
+function buildRoleDeck(presetKey, count) {
+  const preset = PRESETS[presetKey] || PRESETS.classic;
+  const deck = [];
+  let civs = count;
+  Object.entries(preset).forEach(([k, v]) => {
+    if (k === 'name' || v === 'rest') return;
+    for (let i = 0; i < v && deck.length < count; i++) deck.push(k);
+    civs -= v;
+  });
+  while (deck.length < count) deck.push('civilian');
+  return deck;
+}
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function startGame() {
+  if (!isHost()) return;
+  mutateState(state => {
+    const list = getSortedPlayers(state);
+    if (list.length < 4) return alert('Нужно минимум 4 игрока!');
+
+    const deck = shuffle(buildRoleDeck(state.preset || 'classic', list.length));
+    list.forEach((p, i) => {
+      const roleKey = deck[i];
+      state.players[p.uid].role = roleKey;
+      state.players[p.uid].roleRevealed = false;
+      state.players[p.uid].alive = true;
     });
 
-    async function clearTargets() {
-      await sb.from("mafia_players").update({ target_id: null }).eq("room_code", currentRoom.code);
+    state.phaseIdx = 1;
+    state.timerEnd = Date.now() + PHASES[1].duration * 1000;
+    state.isPaused = false;
+    state.pausedRemaining = PHASES[1].duration;
+  });
+}
+
+/* --- 7. РЕНДЕР --- */
+function renderAll() {
+  if (!roomData) return;
+  const players = getSortedPlayers();
+  const phase = PHASES[roomData.phaseIdx || 0];
+
+  // счётчик
+  const aliveCount = players.filter(p => p.alive).length;
+  document.getElementById('seatsCounter').textContent =
+    `Игроков: ${players.length} | Живых: ${aliveCount}`;
+
+  // фаза
+  document.getElementById('phaseTitle').textContent = phase.title;
+  document.getElementById('phaseDesc').textContent = phase.desc;
+  const bar = document.getElementById('cycleBar');
+  bar.className = 'cycle-bar ' + (phase.type === 'night' ? 'is-night' : phase.type === 'day' ? 'is-day' : '');
+  const pt = document.getElementById('phaseTitle');
+  pt.className = 'phase-title ' + (phase.type === 'night' ? 'night' : phase.type === 'day' ? 'day' : '');
+
+  // игроки
+  const grid = document.getElementById('playersGrid');
+  grid.innerHTML = players.map(p => {
+    const isMe = p.uid === myId;
+    const myRole = p.role ? ROLES[p.role] : null;
+    const showRole = isMe && myRole && (phase.type !== 'lobby' || myRole);
+    const roleClass = showRole ? `revealed ${myRole.color}` : '';
+
+    return `
+      <div class="player-card ${p.alive ? '' : 'dead'} ${isMe ? 'me' : ''}">
+        <div class="player-header">
+          <div class="player-name">
+            ${p.name} ${isMe ? '<span class="me-badge">Я</span>' : ''}
+          </div>
+          <span class="status-pill ${p.alive ? 'alive' : 'dead'}">
+            ${p.alive ? 'Жив' : 'Мёртв'}
+          </span>
+        </div>
+
+        <div class="role-card ${roleClass}">
+          ${showRole ? `
+            <div class="role-emoji">${myRole.emoji}</div>
+            <div class="role-title">${myRole.name}</div>
+            <div class="role-desc">${myRole.desc}</div>
+          ` : `
+            <div class="role-emoji">🎭</div>
+            <div class="role-locked-hint">Роль скрыта</div>
+          `}
+        </div>
+
+        <div class="status-bar">
+          <span class="status-pill">${p.isBot ? '🤖 Бот' : '👤 Игрок'}</span>
+        </div>
+
+        ${phase.type === 'vote' && p.alive && !isMe ? `
+          <button class="vote-btn ${p.uid === myVoteTarget ? 'my-choice' : ''}"
+                  onclick="castVote('${p.uid}')">
+            ${p.uid === myVoteTarget ? '✅ Твой голос' : '🗳️ Голосовать'}
+          </button>
+        ` : ''}
+      </div>
+    `;
+  }).join('');
+}
+
+/* --- 8. ГОЛОСОВАНИЕ (упрощённое) --- */
+let myVoteTarget = null;
+
+function castVote(targetUid) {
+  if (!roomData) return;
+  myVoteTarget = (myVoteTarget === targetUid) ? null : targetUid;
+  renderAll();
+}
+
+/* --- 9. ТАЙМЕР --- */
+function updateTimerDisplay() {
+  if (!roomData) return;
+  const disp = document.getElementById('timerDisplay');
+  const phase = PHASES[roomData.phaseIdx || 0];
+  if (!phase.duration) { disp.textContent = '--:--'; return; }
+
+  let secs;
+  if (roomData.isPaused) secs = roomData.pausedRemaining || 0;
+  else if (roomData.timerEnd) secs = Math.max(0, Math.ceil((roomData.timerEnd - Date.now()) / 1000));
+  else secs = phase.duration;
+
+  const m = String(Math.floor(secs / 60)).padStart(2, '0');
+  const s = String(secs % 60).padStart(2, '0');
+  disp.textContent = `${m}:${s}`;
+  disp.className = 'timer-display' + (roomData.isPaused ? ' paused' : secs <= 10 ? ' low' : '');
+}
+
+/* --- 10. УПРАВЛЕНИЕ ФАЗАМИ --- */
+function nextPhase() {
+  if (!isHost()) return;
+  mutateState(state => {
+    let next = (state.phaseIdx || 0) + 1;
+    if (next >= PHASES.length) next = PHASES.length - 1;
+    state.phaseIdx = next;
+    const p = PHASES[next];
+    state.timerEnd = p.duration ? Date.now() + p.duration * 1000 : 0;
+    state.isPaused = false;
+    state.pausedRemaining = p.duration;
+    myVoteTarget = null;
+  });
+}
+
+function startOrResetTimer() {
+  if (!isHost()) return;
+  const phase = PHASES[roomData.phaseIdx || 0];
+  mutateState(state => {
+    state.timerEnd = Date.now() + phase.duration * 1000;
+    state.isPaused = false;
+    state.pausedRemaining = phase.duration;
+  });
+}
+
+/* --- 11. ВЫХОД --- */
+async function leaveRoom() {
+  if (!confirm('Выйти из комнаты?')) return;
+  if (syncInterval) clearInterval(syncInterval);
+  if (localTimerInterval) clearInterval(localTimerInterval);
+  window.location.href = '../';
+}
+
+function copyInviteLink() {
+  if (!roomCode) return;
+  const link = `${window.location.origin}${window.location.pathname}?room=${roomCode}`;
+  navigator.clipboard.writeText(link).then(() => {
+    const b = document.getElementById('roomBadge');
+    b.textContent = '✅ Скопировано!';
+    setTimeout(() => b.textContent = `📋 Код: ${roomCode}`, 2000);
+  });
+}
+
+/* --- 12. БОТЫ (заглушка) --- */
+function fillWithBots() {
+  if (!isHost()) return;
+  mutateState(state => {
+    const count = Object.keys(state.players).length;
+    const need = Math.max(0, 8 - count);
+    const names = ['Бот-Дон', 'Бот-Шериф', 'Бот-Мирный', 'Бот-Мафия'];
+    for (let i = 0; i < need; i++) {
+      const id = 'bot_' + Math.random().toString(36).slice(2, 8);
+      state.players[id] = {
+        uid: id, name: `🤖 ${names[i % names.length]}`, isBot: true,
+        order: count + i, alive: true, role: null, roleRevealed: false, votedFor: null
+      };
     }
+  });
+}
 
-    async function resolveDayVote() {
-      const alive = players.filter(p => p.is_alive);
-      const tally = {};
-      alive.forEach(p => {
-        if (p.target_id && !p.is_blocked) {
-          tally[p.target_id] = (tally[p.target_id] || 0) + 1;
-        }
-      });
+/* --- 13. URL PARAMS --- */
+const urlParams = new URLSearchParams(window.location.search);
+if (urlParams.get('room')) {
+  document.getElementById('roomCodeInput').value = urlParams.get('room').toUpperCase();
+}
+if (localStorage.getItem('mafia_nick')) {
+  document.getElementById('nickInput').value = localStorage.getItem('mafia_nick');
+}
 
-      let maxVotes = 0;
-      let candidateId = null;
-      let tie = false;
+/* --- 14. АВТОЗАГРУЗКА --- */
+if (urlParams.get('room')) {
+  // авто-вход по ссылке — можно добавить позже
+}
 
-      for (const [id, count] of Object.entries(tally)) {
-        if (count > maxVotes) {
-          maxVotes = count;
-          candidateId = id;
-          tie = false;
-        } else if (count === maxVotes) {
-          tie = true;
-        }
-      }
-
-      let msg = "Голоса разделились поровну — сегодня никто не покинул стол. ";
-      if (candidateId && !tie) {
-        const victim = players.find(p => p.id === candidateId);
-        await sb.from("mafia_players").update({ is_alive: false }).eq("id", victim.id);
-        msg = `По итогам голосования город покидает ${victim.name} (роль: ${victim.role_json.name}). `;
-      }
-
-      // Снимаем дневную блокировку любовницы и проверяем победу
-      await sb.from("mafia_players").update({ is_blocked: false, target_id: null }).eq("room_code", currentRoom.code);
-      if (await checkWinCondition(msg)) return;
-
-      await sb.from("mafia_rooms").update({
-        phase: "night",
-        timer_end: new Date(Date.now() + 40 * 1000).toISOString(),
-        narrator_msg: msg + "Наступает ночь. Активные роли выбирают свои цели!"
-      }).eq("code", currentRoom.code);
-    }
-
-    async function resolveNightActions() {
-      const alive = players.filter(p => p.is_alive);
-
-      // 1. Блокировка (Любовница)
-      const blocker = alive.find(p => p.role_json.nightAction === "block" && p.target_id);
-      const blockedId = blocker ? blocker.target_id : null;
-
-      // 2. Лечение (Доктор)
-      const healer = alive.find(p => p.role_json.nightAction === "heal" && p.target_id && p.id !== blockedId);
-      const healedId = healer ? healer.target_id : null;
-
-      // 3. Убийства (Мафия и Маньяк)
-      const victims = new Set();
-      alive.forEach(p => {
-        if (p.role_json.nightAction === "kill" && p.target_id && p.id !== blockedId) {
-          if (p.target_id !== healedId) {
-            victims.add(p.target_id);
-          }
-        }
-      });
-
-      const killedNames = [];
-      for (const vid of victims) {
-        const victim = players.find(p => p.id === vid);
-        if (victim) {
-          await sb.from("mafia_players").update({ is_alive: false }).eq("id", vid);
-          killedNames.push(`${victim.name} (${victim.role_json.name})`);
-        }
-      }
-
-      // Обновляем статус блокировки на предстоящий день
-      await sb.from("mafia_players").update({ target_id: null, is_blocked: false }).eq("room_code", currentRoom.code);
-      if (blockedId) {
-        await sb.from("mafia_players").update({ is_blocked: true }).eq("id", blockedId);
-      }
-
-      const morningReport = killedNames.length
-        ? `Этой ночью город потерял: ${killedNames.join(", ")}. `
-        : "Ночь прошла спокойно, никто не погиб! ";
-
-      if (await checkWinCondition(morningReport)) return;
-
-      await sb.from("mafia_rooms").update({
-        phase: "day",
-        day_number: currentRoom.day_number + 1,
-        timer_end: new Date(Date.now() + 60 * 1000).toISOString(),
-        narrator_msg: morningReport + "Начинается новый день и обсуждение."
-      }).eq("code", currentRoom.code);
-    }
-
-        async function checkWinCondition(prefixMsg) {
-      const { data: freshPlayers } = await sb.from("mafia_players").select("*").eq("room_code", currentRoom.code);
-      const alive = (freshPlayers || []).filter(p => p.is_alive);
-
-      const mafiaCount = alive.filter(p => p.role_json.team === "mafia").length;
-      const neutralCount = alive.filter(p => p.role_json.team === "neutral").length;
-      const peaceCount = alive.filter(p => p.role_json.team === "peace").length;
-
-      let winMsg = null;
-      if (mafiaCount === 0 && neutralCount === 0) {
-        winMsg = "🏆 ПОБЕДА МИРНЫХ ЖИТЕЛЕЙ! Вся мафия обезврежена.";
-      } else if (mafiaCount >= (peaceCount + neutralCount) && neutralCount === 0) {
-        winMsg = "🔫 ПОБЕДА МАФИИ! Город полностью перешел под контроль синдиката.";
-      } else if (neutralCount === 1 && alive.length <= 2 && mafiaCount === 0) {
-        winMsg = "🔪 ПОБЕДА МАНЬЯКА! В городе не осталось никого, кто мог бы ему помешать.";
-      }
-
-      if (winMsg) {
-        await sb.from("mafia_rooms").update({
-          status: "finished",
-          timer_end: null,
-          narrator_msg: prefixMsg + winMsg
-        }).eq("code", currentRoom.code);
-        return true;
-      }
-      return false;
-    }
-
-    // Доп. кнопки хоста (+30 сек и рестарт в лобби)
-    document.getElementById("addTimeBtn").addEventListener("click", async () => {
-      const base = currentRoom.timer_end ? Math.max(Date.now(), new Date(currentRoom.timer_end).getTime()) : Date.now();
-      await sb.from("mafia_rooms").update({
-        timer_end: new Date(base + 30 * 1000).toISOString()
-      }).eq("code", currentRoom.code);
-    });
-
-    document.getElementById("restartLobbyBtn").addEventListener("click", async () => {
-      await sb.from("mafia_players").update({
-        role_json: null,
-        is_alive: true,
-        target_id: null,
-        is_blocked: false
-      }).eq("room_code", currentRoom.code);
-
-      await sb.from("mafia_rooms").update({
-        status: "lobby",
-        phase: "day",
-        day_number: 1,
-        timer_end: null
-      }).eq("code", currentRoom.code);
-    });
-  </script>
+renderAll();
+</script>
 </body>
 </html>
