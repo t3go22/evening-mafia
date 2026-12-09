@@ -639,6 +639,18 @@
   .host-video-placeholder { width: 42px; height: 42px; font-size: 1.2rem; }
   .table-logo { display: none; }
 }
+  .seat-speaker-timer {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  font-size: 0.75rem;
+  font-weight: bold;
+  background: rgba(246, 224, 94, 0.9);
+  color: #000;
+  padding: 2px 6px;
+  border-radius: 6px;
+  box-shadow: 0 0 10px rgba(246, 224, 94, 0.6);
+}
 </style>
 </head>
 <body>
@@ -778,16 +790,14 @@ document.getElementById('presetSelect').addEventListener('change', (e) => {
 });
 renderRolesPreview();
 
-/* --- 2. ФАЗЫ --- */
+/* --- 2. ФАЗЫ (генератор раундов) --- */
 const PHASES = [
-  { id: 'lobby',  title: 'Ожидание игроков', desc: 'Хост нажмёт «Начать игру»', type: 'lobby', duration: 0 },
-  { id: 'night1', title: '🌙 Ночь 1: Знакомство', desc: 'Мафия знакомится. Шериф и Доктор делают первые ходы.', type: 'night', duration: 45 },
-  { id: 'day1',   title: '☀️ День 1: Обсуждение', desc: 'Все обсуждают, кто мог быть мафией.', type: 'day', duration: 120 },
-  { id: 'vote1',  title: '🗳️ Голосование 1', desc: 'Голосуем за изгнание. Большинство голосов изгоняет игрока.', type: 'vote', duration: 60 },
-  { id: 'night2', title: '🌙 Ночь 2', desc: 'Мафия снова выбирает жертву.', type: 'night', duration: 45 },
-  { id: 'day2',   title: '☀️ День 2: Обсуждение', desc: 'Обсуждаем ночные события.', type: 'day', duration: 120 },
-  { id: 'vote2',  title: '🗳️ Голосование 2', desc: 'Голосуем за изгнание.', type: 'vote', duration: 60 },
-  { id: 'final',  title: '🏁 Финал', desc: 'Игра окончена. Раскрываем роли!', type: 'final', duration: 0 },
+  { id: 'lobby', title: 'Ожидание игроков', desc: 'Хост нажмёт «Начать игру»', type: 'lobby', duration: 0 },
+  { id: 'round', title: 'Круг: слово по очереди', desc: 'Каждый живой игрок говорит 30 секунд. Слушаем и запоминаем.', type: 'round', duration: 30 },
+  { id: 'discuss', title: 'Обсуждение', desc: '30 секунд свободного общения: претензии, аргументы, защита.', type: 'discuss', duration: 30 },
+  { id: 'vote', title: 'Голосование', desc: 'Выбери, кого изгнать. Большинство голосов — изгнан.', type: 'vote', duration: 60 },
+  { id: 'night', title: '🌙 Ночь', desc: 'Мафия выбирает жертву. Город спит.', type: 'night', duration: 45 },
+  { id: 'final', title: '🏁 Финал', desc: 'Игра окончена. Раскрываем роли!', type: 'final', duration: 0 },
 ];
 
 /* --- 3. СОСТОЯНИЕ --- */
@@ -971,10 +981,26 @@ function startGame() {
       state.players[p.uid].alive = true;
     });
 
-    state.phaseIdx = 1;
+    // стартуем с фазы «Круг»
+    state.phaseIdx = 1; // round
     state.timerEnd = Date.now() + PHASES[1].duration * 1000;
     state.isPaused = false;
     state.pausedRemaining = PHASES[1].duration;
+
+    // очередь хода
+    state.roundQueue = list.filter(p => p.alive).map(p => p.uid); // кто ещё не говорил
+    state.currentSpeaker = state.roundQueue[0] || null;
+    state.roundNumber = 1;
+
+    // голосование
+    state.votes = {};
+    state.votesRevealed = false;
+    state.lastExiled = null;
+
+    // ночь
+    state.nightKill = null;
+    state.doctorSave = null;
+    state.sheriffCheck = null;
   });
 }
   /* ============================================================
@@ -1024,7 +1050,8 @@ function renderRoundTable() {
     if (!p.alive) classes.push('dead');
     if (isMe && myRole) classes.push(myRole.color);
     if (phase.type === 'vote' && p.alive && !isMe) classes.push('votable');
-    if (roomData.activeSpeaker === p.uid) classes.push('speaking');
+    if (roomData.currentSpeaker === p.uid) classes.push('speaking');
+    if (roomData.lastExiled === p.uid) classes.push('dead');
 
     // Кол-во голосов против этого игрока
     const votesAgainst = getVotesAgainst(p.uid);
@@ -1045,6 +1072,9 @@ function renderRoundTable() {
         ${isMe && myRole ? `<div class="seat-role-badge">${myRole.emoji}</div>` : ''}
         <div class="seat-mic ${p.muted ? 'muted' : 'unmuted'}">${p.muted ? '🔇' : '🎤'}</div>
         ${votesAgainst > 0 ? `<div class="seat-votes">${votesAgainst}</div>` : ''}
+        ${roomData.currentSpeaker === p.uid
+          ? `<div class="seat-speaker-timer" id="speakerTimer">30</div>`
+          : ''}
       </div>
       <div class="seat-name">
         ${escapeHtml(p.name)} ${isMe ? '★' : ''}
@@ -1096,8 +1126,19 @@ function renderAll() {
 /* --- 8. ГОЛОСОВАНИЕ (упрощённое) --- */
 function castVote(targetUid) {
   if (!roomData) return;
-  myVoteTarget = (myVoteTarget === targetUid) ? null : targetUid;
-  renderAll();
+  const phase = PHASES[roomData.phaseIdx || 0];
+  if (phase.type !== 'vote') return;
+  const me = roomData.players[myId];
+  if (!me || !me.alive) return;
+
+  mutateState(state => {
+    state.votes = state.votes || {};
+    if (state.votes[myId] === targetUid) delete state.votes[myId];
+    else state.votes[myId] = targetUid;
+  }).then(() => {
+    myVoteTarget = (roomData && roomData.votes && roomData.votes[myId]) || null;
+    renderRoundTable();
+  });
 }
 
 /* --- 9. ТАЙМЕР --- */
@@ -1117,15 +1158,158 @@ function updateTimerDisplay() {
   disp.textContent = `${m}:${s}`;
   disp.className = 'timer-display' + (roomData.isPaused ? ' paused' : secs <= 10 ? ' low' : '');
 }
+/* --- Начать новый круг (после ночи) --- */
+function startNewRound(state) {
+  const alive = getSortedPlayers(state).filter(p => p.alive);
+  state.roundNumber = (state.roundNumber || 1) + 1;
+  state.phaseIdx = PHASES.findIndex(p => p.id === 'round');
+  state.roundQueue = alive.map(p => p.uid);
+  state.currentSpeaker = state.roundQueue[0] || null;
+  state.timerEnd = Date.now() + PHASES[state.phaseIdx].duration * 1000;
+  state.isPaused = false;
+  state.pausedRemaining = PHASES[state.phaseIdx].duration;
+  state.votes = {};
+  state.votesRevealed = false;
+  myVoteTarget = null;
+  checkWinCondition(state);
+}
 
+/* --- Итоги голосования --- */
+function applyVoteOutcome(state) {
+  const votes = state.votes || {};
+  const counts = {};
+  Object.values(votes).forEach(target => {
+    if (!target) return;
+    const p = state.players[target];
+    if (!p || !p.alive) return;
+    counts[target] = (counts[target] || 0) + 1;
+  });
+
+  let max = 0, leader = null, tie = false;
+  Object.entries(counts).forEach(([uid, n]) => {
+    if (n > max) { max = n; leader = uid; tie = false; }
+    else if (n === max) tie = true;
+  });
+
+  state.votesRevealed = true;
+
+  if (!leader) {
+    state.lastExiled = null;
+    state.voteResult = 'Никто не получил голосов.';
+  } else if (tie) {
+    state.lastExiled = null;
+    state.voteResult = 'Ничья! Никто не изгнан.';
+  } else {
+    state.players[leader].alive = false;
+    state.lastExiled = leader;
+    state.voteResult = `Изгнан: ${state.players[leader].name}`;
+    showToast(`🗳️ ${state.players[leader].name} изгнан голосованием!`, 'mafia');
+  }
+
+  if (checkWinCondition(state)) return;
+
+  // после голосования — ночь
+  setTimeout(() => {
+    if (!roomData || roomData.phaseIdx !== PHASES.findIndex(p => p.id === 'vote')) return;
+    mutateState(st => {
+      st.phaseIdx = PHASES.findIndex(p => p.id === 'night');
+      st.timerEnd = Date.now() + PHASES[st.phaseIdx].duration * 1000;
+      st.pausedRemaining = PHASES[st.phaseIdx].duration;
+      st.isPaused = false;
+    });
+  }, 4000);
+}
+
+/* --- Итоги ночи (пока заглушка, потом мафия выберет) --- */
+function applyNightOutcome(state) {
+  const target = state.nightKill;
+  const saved = state.doctorSave;
+  if (target && target !== saved && state.players[target] && state.players[target].alive) {
+    state.players[target].alive = false;
+    showToast(`💀 ${state.players[target].name} убит ночью!`, 'mafia');
+  } else if (target && target === saved) {
+    showToast(`💉 Доктор спас жертву ночью!`, 'town');
+  } else {
+    showToast(`🌙 Этой ночью никто не погиб.`, 'town');
+  }
+  state.nightKill = null;
+  state.doctorSave = null;
+}
+
+/* --- Проверка победы --- */
+function checkWinCondition(state) {
+  const alive = getSortedPlayers(state).filter(p => p.alive);
+  const mafiaAlive = alive.filter(p => p.role === 'mafia' || p.role === 'don').length;
+  const townAlive = alive.filter(p => p.role && !['mafia', 'don'].includes(p.role)).length;
+
+  if (mafiaAlive === 0) {
+    state.phaseIdx = PHASES.length - 1; // final
+    state.winner = 'town';
+    state.timerEnd = 0;
+    showToast('🏆 Город победил! Вся мафия изгнана.', 'town');
+    return true;
+  }
+  if (mafiaAlive >= townAlive) {
+    state.phaseIdx = PHASES.length - 1;
+    state.winner = 'mafia';
+    state.timerEnd = 0;
+    showToast('🔪 Мафия победила! Город пал.', 'mafia');
+    return true;
+  }
+  return false;
+}
+
+/* --- Тост (если ещё нет) --- */
+function showToast(text, variant = '') {
+  const cont = document.getElementById('toastContainer');
+  if (!cont) return;
+  const el = document.createElement('div');
+  el.className = 'game-toast ' + variant;
+  el.textContent = text;
+  el.onclick = () => el.remove();
+  cont.appendChild(el);
+  setTimeout(() => { el.classList.add('hiding'); setTimeout(() => el.remove(), 400); }, 4000);
+}
 /* --- 10. УПРАВЛЕНИЕ ФАЗАМИ --- */
 function nextPhase() {
   if (!isHost()) return;
   mutateState(state => {
-    let next = (state.phaseIdx || 0) + 1;
-    if (next >= PHASES.length) next = PHASES.length - 1;
-    state.phaseIdx = next;
-    const p = PHASES[next];
+    const cur = PHASES[state.phaseIdx || 0];
+
+    // --- Логика перехода ---
+    if (cur.type === 'round') {
+      // ещё не все сказали? переходим к следующему в очереди
+      if (state.roundQueue && state.roundQueue.length > 1) {
+        state.roundQueue.shift();
+        state.currentSpeaker = state.roundQueue[0];
+        state.timerEnd = Date.now() + cur.duration * 1000;
+        return;
+      }
+      // все сказали — переходим к обсуждению
+      state.roundQueue = [];
+      state.currentSpeaker = null;
+      state.phaseIdx = PHASES.findIndex(p => p.id === 'discuss');
+    } else if (cur.type === 'discuss') {
+      // обсуждение → голосование
+      state.phaseIdx = PHASES.findIndex(p => p.id === 'vote');
+      state.votes = {};
+      state.votesRevealed = false;
+    } else if (cur.type === 'vote') {
+      // подводим итоги голосования
+      applyVoteOutcome(state);
+      return;
+    } else if (cur.type === 'night') {
+      // ночь → новый круг
+      applyNightOutcome(state);
+      startNewRound(state);
+      return;
+    } else {
+      // общий случай (lobby, final)
+      const next = Math.min((state.phaseIdx || 0) + 1, PHASES.length - 1);
+      state.phaseIdx = next;
+    }
+
+    const p = PHASES[state.phaseIdx];
     state.timerEnd = p.duration ? Date.now() + p.duration * 1000 : 0;
     state.isPaused = false;
     state.pausedRemaining = p.duration;
@@ -1191,7 +1375,18 @@ if (localStorage.getItem('mafia_nick')) {
 if (urlParams.get('room')) {
   // авто-вход по ссылке — можно добавить позже
 }
-
+  
+  /* Обновление таймера говорящего */
+setInterval(() => {
+  if (!roomData || !roomData.currentSpeaker) return;
+  const el = document.getElementById('speakerTimer');
+  if (!el) return;
+  const phase = PHASES[roomData.phaseIdx || 0];
+  if (phase.type !== 'round') return;
+  const secs = Math.max(0, Math.ceil((roomData.timerEnd - Date.now()) / 1000));
+  el.textContent = secs;
+  el.style.color = secs <= 5 ? '#fc8181' : '#f6e05e';
+}, 250);
 renderAll();
 </script>
 </body>
