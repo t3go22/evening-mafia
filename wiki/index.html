@@ -308,15 +308,32 @@
     .preset-item:last-child { margin-bottom: 0; }
     .preset-header { display: flex; justify-content: space-between; font-weight: 700; margin-bottom: 6px; }
     .preset-roles { font-size: 0.84rem; color: var(--text-main); margin-top: 8px; }
+    .logo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-decoration: none;
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 1.1rem;
+  letter-spacing: 0.5px;
+}
+
+.header-logo {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  display: block;
+}
   </style>
 </head>
 <body>
 
   <header>
     <div class="nav-container">
-      <a href="../" class="brand">
-        <span class="brand-icon">🎭</span>
-        <span>Вечер с мафией</span>
+      <a href="../index.html" class="logo">
+        <img src="../logo.png" alt="Вечер с мафией" class="header-logo">
+        <span>ВЕЧЕР С МАФИЕЙ</span>
       </a>
       <nav class="nav-links">
         <a href="../">Главная</a>
