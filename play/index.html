@@ -312,6 +312,333 @@
     .players-grid { grid-template-columns: 1fr; }
     .roles-preview { grid-template-columns: 1fr; }
   }
+  /* ============================================================
+   КРУГЛЫЙ СТОЛ
+   ============================================================ */
+.table-wrap {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 20px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.round-table {
+  position: relative;
+  width: 100%;
+  max-width: 820px;
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+
+  /* Нуарный стол: тёмное дерево + подсветка из центра */
+  background:
+    radial-gradient(circle at center,
+      rgba(197, 48, 48, 0.10) 0%,
+      rgba(20, 24, 34, 0.85) 45%,
+      rgba(12, 14, 20, 0.95) 75%),
+    repeating-conic-gradient(
+      from 0deg,
+      rgba(255,255,255,0.015) 0deg 2deg,
+      transparent 2deg 4deg
+    );
+  border: 3px solid #2a3040;
+  box-shadow:
+    0 0 0 8px rgba(197, 48, 48, 0.08),
+    0 0 60px rgba(0, 0, 0, 0.8),
+    inset 0 0 80px rgba(0, 0, 0, 0.6);
+  transition: border-color 0.5s ease, box-shadow 0.5s ease;
+}
+
+/* Ночная подсветка стола */
+.round-table.is-night {
+  border-color: #805ad5;
+  box-shadow:
+    0 0 0 8px rgba(128, 90, 213, 0.10),
+    0 0 80px rgba(128, 90, 213, 0.25),
+    inset 0 0 100px rgba(30, 20, 60, 0.7);
+}
+
+/* Дневная подсветка стола */
+.round-table.is-day {
+  border-color: #d69e2e;
+  box-shadow:
+    0 0 0 8px rgba(214, 158, 46, 0.10),
+    0 0 80px rgba(214, 158, 46, 0.20),
+    inset 0 0 100px rgba(60, 45, 10, 0.5);
+}
+
+/* === ЦЕНТР: ВЕДУЩИЙ === */
+.table-center {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 34%;
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+
+  background: radial-gradient(circle,
+    rgba(30, 35, 48, 0.95) 0%,
+    rgba(18, 20, 28, 0.98) 70%);
+  border: 2px solid #4a5568;
+  box-shadow:
+    0 0 30px rgba(0, 0, 0, 0.7),
+    inset 0 0 40px rgba(0, 0, 0, 0.5);
+  z-index: 5;
+}
+
+.host-avatar {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.host-video-placeholder {
+  width: 70px;
+  height: 70px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #2d3748, #1a202c);
+  border: 2px solid #d69e2e;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2rem;
+  box-shadow: 0 0 20px rgba(214, 158, 46, 0.3);
+}
+
+.host-name {
+  font-size: 0.85rem;
+  font-weight: bold;
+  color: #f6e05e;
+  text-align: center;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.host-badge {
+  font-size: 0.65rem;
+  font-weight: bold;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: #d69e2e;
+  color: #000;
+  letter-spacing: 1px;
+}
+
+.table-logo {
+  font-size: 0.75rem;
+  color: #4a5568;
+  letter-spacing: 3px;
+  margin-top: 4px;
+}
+
+/* === МЕСТА ИГРОКОВ (по кругу) === */
+#seatsContainer {
+  position: absolute;
+  inset: 0;
+}
+
+.seat {
+  position: absolute;
+  /* left/top задаются через JS */
+  transform: translate(-50%, -50%);
+  width: 130px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  transition: transform 0.3s ease, opacity 0.4s ease, filter 0.4s ease;
+}
+
+.seat:hover {
+  transform: translate(-50%, -50%) scale(1.08);
+  z-index: 10;
+}
+
+/* Видео-квадрат (заглушка) */
+.seat-video {
+  position: relative;
+  width: 110px;
+  height: 110px;
+  border-radius: 16px;
+  overflow: hidden;
+  background: linear-gradient(135deg, #1b2030, #12141a);
+  border: 2px solid #2a3040;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.3s ease, box-shadow 0.3s ease;
+}
+
+.seat-video video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.seat-avatar-placeholder {
+  font-size: 2.5rem;
+  opacity: 0.6;
+}
+
+/* Статусы места */
+.seat.me .seat-video {
+  border-color: #d69e2e;
+  box-shadow: 0 0 18px rgba(214, 158, 46, 0.4);
+}
+
+.seat.dead {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+
+.seat.dead .seat-video {
+  border-color: #552222;
+}
+
+.seat.speaking .seat-video {
+  border-color: #f6e05e;
+  box-shadow: 0 0 22px rgba(246, 224, 94, 0.5);
+  animation: seatPulse 1.5s infinite;
+}
+
+@keyframes seatPulse {
+  0%, 100% { box-shadow: 0 0 22px rgba(246, 224, 94, 0.5); }
+  50% { box-shadow: 0 0 32px rgba(246, 224, 94, 0.8); }
+}
+
+.seat.mafia .seat-video {
+  border-color: #c53030;
+}
+
+.seat.sheriff .seat-video {
+  border-color: #d69e2e;
+}
+
+.seat.doctor .seat-video {
+  border-color: #38a169;
+}
+
+.seat.don .seat-video {
+  border-color: #805ad5;
+}
+
+/* Имя под видео */
+.seat-name {
+  font-size: 0.82rem;
+  font-weight: bold;
+  color: var(--text);
+  text-align: center;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Иконка роли на видео (для себя) */
+.seat-role-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  font-size: 0.9rem;
+  background: rgba(0, 0, 0, 0.7);
+  border-radius: 6px;
+  padding: 2px 5px;
+  border: 1px solid rgba(255,255,255,0.2);
+}
+
+/* Иконка микрофона (заглушка, потом WebRTC) */
+.seat-mic {
+  position: absolute;
+  bottom: 4px;
+  right: 4px;
+  font-size: 0.8rem;
+  background: rgba(0, 0, 0, 0.7);
+  border-radius: 6px;
+  padding: 2px 5px;
+}
+
+.seat-mic.muted { color: #fc8181; }
+.seat-mic.unmuted { color: #68d391; }
+
+/* Кнопка голосования под местом */
+.seat-vote-btn {
+  font-size: 0.7rem;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #2d3748;
+  border: 1px solid #4a5568;
+  color: #e2e8f0;
+  cursor: pointer;
+  font-weight: bold;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity 0.2s ease, transform 0.2s ease, background 0.2s ease;
+  pointer-events: none;
+}
+
+.seat.votable .seat-vote-btn {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.seat-vote-btn:hover {
+  background: #4a5568;
+}
+
+.seat-vote-btn.my-choice {
+  background: #742a2a;
+  border-color: #e53e3e;
+  color: #fed7d7;
+  box-shadow: 0 0 10px rgba(229, 62, 62, 0.35);
+}
+
+/* Бейдж голосов (сколько человек проголосовало за этого игрока) */
+.seat-votes {
+  position: absolute;
+  top: -6px;
+  left: -6px;
+  background: #c53030;
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: bold;
+  padding: 2px 7px;
+  border-radius: 10px;
+  border: 2px solid #0d0f14;
+  box-shadow: 0 0 10px rgba(197, 48, 48, 0.6);
+}
+
+/* === АДАПТИВ === */
+@media (max-width: 900px) {
+  .seat { width: 100px; }
+  .seat-video { width: 80px; height: 80px; border-radius: 12px; }
+  .seat-avatar-placeholder { font-size: 1.8rem; }
+  .seat-name { font-size: 0.72rem; }
+  .host-video-placeholder { width: 50px; height: 50px; font-size: 1.4rem; }
+  .host-name { font-size: 0.72rem; }
+  .table-logo { font-size: 0.6rem; }
+}
+
+@media (max-width: 550px) {
+  .seat { width: 80px; }
+  .seat-video { width: 62px; height: 62px; border-radius: 10px; }
+  .seat-avatar-placeholder { font-size: 1.4rem; }
+  .seat-name { font-size: 0.65rem; max-width: 80px; }
+  .host-video-placeholder { width: 42px; height: 42px; font-size: 1.2rem; }
+  .table-logo { display: none; }
+}
 </style>
 </head>
 <body>
@@ -382,7 +709,20 @@
 </div>
 
 <!-- === ИГРОКИ === -->
-<div class="players-grid" id="playersGrid"></div>
+<!-- === КРУГЛЫЙ СТОЛ === -->
+<div class="table-wrap">
+  <div class="round-table" id="roundTable">
+    <div class="table-center">
+      <div class="host-avatar" id="hostAvatar">
+        <div class="host-video-placeholder">🎩</div>
+        <div class="host-name" id="hostName">Ведущий</div>
+        <div class="host-badge">ХОСТ</div>
+      </div>
+      <div class="table-logo">🕵️ МАФИЯ</div>
+    </div>
+    <div id="seatsContainer"></div>
+  </div>
+</div>
 
 <script>
 /* ============================================================
@@ -635,6 +975,100 @@ function startGame() {
     state.isPaused = false;
     state.pausedRemaining = PHASES[1].duration;
   });
+}
+  /* ============================================================
+   РЕНДЕР КРУГЛОГО СТОЛА
+   ============================================================ */
+
+function renderRoundTable() {
+  if (!roomData) return;
+
+  const players = getSortedPlayers();
+  const phase = PHASES[roomData.phaseIdx || 0];
+  const container = document.getElementById('seatsContainer');
+  const table = document.getElementById('roundTable');
+
+  // Подсветка стола под фазу
+  table.classList.toggle('is-night', phase.type === 'night');
+  table.classList.toggle('is-day', phase.type === 'day');
+
+  // Центр — ведущий
+  const host = roomData.players[roomData.hostId];
+  document.getElementById('hostName').textContent = host ? host.name : 'Ведущий';
+
+  // Очищаем места
+  container.innerHTML = '';
+
+  const count = players.length;
+  if (count === 0) return;
+
+  // Радиус в процентах от контейнера (чуть меньше половины, чтобы влезли квадраты)
+  const radiusPercent = 42;
+
+  players.forEach((p, i) => {
+    // Угол: первый игрок сверху (-90°), далее по часовой
+    const angleDeg = (360 / count) * i - 90;
+    const angleRad = angleDeg * Math.PI / 180;
+
+    // Координаты в процентах
+    const left = 50 + radiusPercent * Math.cos(angleRad);
+    const top = 50 + radiusPercent * Math.sin(angleRad);
+
+    const isMe = p.uid === myId;
+    const myRole = p.role ? ROLES[p.role] : null;
+
+    // Классы состояния
+    const classes = ['seat'];
+    if (isMe) classes.push('me');
+    if (!p.alive) classes.push('dead');
+    if (isMe && myRole) classes.push(myRole.color);
+    if (phase.type === 'vote' && p.alive && !isMe) classes.push('votable');
+    if (roomData.activeSpeaker === p.uid) classes.push('speaking');
+
+    // Кол-во голосов против этого игрока
+    const votesAgainst = getVotesAgainst(p.uid);
+
+    // Собираем HTML места
+    const seat = document.createElement('div');
+    seat.className = classes.join(' ');
+    seat.style.left = left + '%';
+    seat.style.top = top + '%';
+    seat.dataset.uid = p.uid;
+
+    seat.innerHTML = `
+      <div class="seat-video">
+        ${p.avatarEmoji
+          ? `<div class="seat-avatar-placeholder">${p.avatarEmoji}</div>`
+          : `<div class="seat-avatar-placeholder">${p.isBot ? '🤖' : '👤'}</div>`
+        }
+        ${isMe && myRole ? `<div class="seat-role-badge">${myRole.emoji}</div>` : ''}
+        <div class="seat-mic ${p.muted ? 'muted' : 'unmuted'}">${p.muted ? '🔇' : '🎤'}</div>
+        ${votesAgainst > 0 ? `<div class="seat-votes">${votesAgainst}</div>` : ''}
+      </div>
+      <div class="seat-name">
+        ${escapeHtml(p.name)} ${isMe ? '★' : ''}
+      </div>
+      <button class="seat-vote-btn ${p.uid === myVoteTarget ? 'my-choice' : ''}"
+              onclick="event.stopPropagation(); castVote('${p.uid}')">
+        ${p.uid === myVoteTarget ? '✅ Голос' : '🗳️ Голос'}
+      </button>
+    `;
+
+    container.appendChild(seat);
+  });
+}
+
+/* Вспомогательные */
+function getVotesAgainst(uid) {
+  // Подсчёт голосов против игрока (из roomData.votes)
+  if (!roomData || !roomData.votes) return 0;
+  return Object.values(roomData.votes).filter(t => t === uid).length;
+}
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
 }
 
 /* --- 7. РЕНДЕР --- */
