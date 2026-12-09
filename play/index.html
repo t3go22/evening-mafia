@@ -536,8 +536,14 @@
           audio: true
         });
       } catch (e) {
-        console.warn("Камера или микрофон недоступны:", e);
-        localStream = new MediaStream(); // Пустой поток, чтобы все равно принимать видео других
+        console.warn("Камера недоступна, создаем заглушку для приема видео:", e);
+        const canvas = document.createElement("canvas");
+        canvas.width = 320;
+        canvas.height = 240;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#09090d";
+        ctx.fillRect(0, 0, 320, 240);
+        localStream = canvas.captureStream(5); // Фиктивный поток, чтобы звонок точно прошел
         camEnabled = false;
         micEnabled = false;
         updateMediaButtons();
@@ -546,7 +552,10 @@
       const peerId = `vecher_${roomCode}_${clientId}`;
       peer = new window.Peer(peerId, {
         config: { iceServers: [{ urls: "stun:" + "https://google.com" }] }
+        peer.on("open", () => {
+        connectToAllPeers(roomCode);
       });
+
 
       peer.on("call", (call) => {
         call.answer(localStream);
@@ -561,7 +570,7 @@
     function connectToAllPeers(roomCode) {
       if (!peer || !peer.open || !localStream) return;
       players.forEach((p) => {
-        if (p.client_id !== clientId && !remoteStreams[p.client_id]) {
+        if (p.client_id !== clientId && !p.client_id.startsWith("bot_") && !remoteStreams[p.client_id]) {
           const targetPeerId = `vecher_${roomCode}_${p.client_id}`;
           const call = peer.call(targetPeerId, localStream);
           if (call) {
