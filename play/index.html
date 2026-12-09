@@ -440,6 +440,9 @@
             Выбрано ролей: <strong id="totalSelectedRoles">0</strong> (должно совпадать с числом игроков)
           </p>
           <div id="roleCountersList"></div>
+          <button type="button" class="btn btn-secondary" id="addBotBtn" style="margin-top:12px;">
+            🤖 Добавить бота в лобби
+          </button>
           <button class="btn btn-primary" id="startGameBtn" style="margin-top:18px;" disabled>
             🎭 Раздать роли и начать игру
           </button>
@@ -518,6 +521,103 @@
     let players = [];
     let selectedRolesCount = { mafia: 1, commissar: 1, doctor: 1, civilian: 2 };
     let timerInterval = null;
+        // --- МЕДИА (КАМЕРЫ И МИКРОФОНЫ ЧЕРЕЗ PEERJS) ---
+    let peer = null;
+    let localStream = null;
+    const remoteStreams = {}; // clientId -> MediaStream
+    let camEnabled = true;
+    let micEnabled = true;
+
+    async function initMediaAndPeer(roomCode) {
+      if (peer) return;
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({
+          video: { width: 320, height: 240, frameRate: 20 },
+          audio: true
+        });
+      } catch (e) {
+        console.warn("Камера или микрофон недоступны:", e);
+        localStream = new MediaStream(); // Пустой поток, чтобы все равно принимать видео других
+        camEnabled = false;
+        micEnabled = false;
+        updateMediaButtons();
+      }
+
+      const peerId = `vecher_${roomCode}_${clientId}`;
+      peer = new window.Peer(peerId, {
+        config: { iceServers: [{ urls: "stun:" + "https://google.com" }] }
+      });
+
+      peer.on("call", (call) => {
+        call.answer(localStream);
+        const callerClientId = call.peer.replace(`vecher_${roomCode}_`, "");
+        call.on("stream", (stream) => {
+          remoteStreams[callerClientId] = stream;
+          attachStreamsToVideos();
+        });
+      });
+    }
+
+    function connectToAllPeers(roomCode) {
+      if (!peer || !peer.open || !localStream) return;
+      players.forEach((p) => {
+        if (p.client_id !== clientId && !remoteStreams[p.client_id]) {
+          const targetPeerId = `vecher_${roomCode}_${p.client_id}`;
+          const call = peer.call(targetPeerId, localStream);
+          if (call) {
+            call.on("stream", (stream) => {
+              remoteStreams[p.client_id] = stream;
+              attachStreamsToVideos();
+            });
+          }
+        }
+      });
+    }
+
+    function attachStreamsToVideos() {
+      const me = players.find(p => p.client_id === clientId);
+      const isNight = currentRoom?.phase === "night";
+      const amIMafia = me?.role_json?.team === "mafia";
+
+      players.forEach((p) => {
+        const videoEl = document.getElementById(`video_${p.client_id}`);
+        if (!videoEl) return;
+
+        const isMe = p.client_id === clientId;
+        const stream = isMe ? localStream : remoteStreams[p.client_id];
+
+        if (stream && videoEl.srcObject !== stream) {
+          videoEl.srcObject = stream;
+        }
+
+        // Ночью отключаем звук и видео от всех, кроме мафии (если я сам мафия)
+        const canSeeAtNight = isMe || (amIMafia && p.role_json?.team === "mafia");
+        videoEl.muted = isMe || (isNight && !canSeeAtNight);
+      });
+    }
+
+    function updateMediaButtons() {
+      const camBtn = document.getElementById("toggleCamBtn");
+      const micBtn = document.getElementById("toggleMicBtn");
+      camBtn.textContent = camEnabled ? "📷 Камера вкл" : "📷 Камера выкл";
+      camBtn.classList.toggle("off", !camEnabled);
+      micBtn.textContent = micEnabled ? "🎙️ Микро вкл" : "🎙️ Микро выкл";
+      micBtn.classList.toggle("off", !micEnabled);
+    }
+
+    document.getElementById("toggleCamBtn").addEventListener("click", () => {
+      if (!localStream) return;
+      camEnabled = !camEnabled;
+      localStream.getVideoTracks().forEach(t => (t.enabled = camEnabled));
+      updateMediaButtons();
+    });
+
+    document.getElementById("toggleMicBtn").addEventListener("click", () => {
+      if (!localStream) return;
+      micEnabled = !micEnabled;
+      localStream.getAudioTracks().forEach(t => (t.enabled = micEnabled));
+      updateMediaButtons();
+    });
 
     // Элементы интерфейса
     const entryView = document.getElementById("entryView");
@@ -576,6 +676,7 @@
     });
 
     async function joinExistingRoom(code, name, isHost) {
+      await initMediaAndPeer(code);
       const { error } = await sb.from("mafia_players").upsert({
         room_code: code,
         client_id: clientId,
@@ -726,6 +827,41 @@
         narrator_msg: "День 1. Все получили роли. Познакомьтесь и обсудите, кто вызывает подозрения!"
       }).eq("code", currentRoom.code);
     });
+       // --- ВСТАВЛЯТЬ СЮДА (Шаг 2: добавление ботов и авто-ходы) ---
+    const BOT_NAMES = ["Бот Вито", "Бот Сонни", "Бот Томми", "Бот Поли", "Бот Клеменца", "Бот Лука", "Бот Майкл", "Бот Карло"];
+
+    document.getElementById("addBotBtn").addEventListener("click", async () => {
+      const botIndex = players.filter(p => p.client_id.startsWith("bot_")).length;
+      const botName = BOT_NAMES[botIndex % BOT_NAMES.length] + ` #${botIndex + 1}`;
+      const botClientId = "bot_" + Math.random().toString(36).substring(2, 8);
+
+      await sb.from("mafia_players").insert({
+        room_code: currentRoom.code,
+        client_id: botClientId,
+        name: botName,
+        is_host: false
+      });
+    });
+
+    async function performBotActions(mode) {
+      const alivePlayers = players.filter(p => p.is_alive);
+      const aliveBots = alivePlayers.filter(p => p.client_id.startsWith("bot_"));
+
+      for (const bot of aliveBots) {
+        if (bot.is_blocked) continue;
+        if (mode === "vote" || (mode === "night" && bot.role_json?.nightAction !== "none")) {
+          const possibleTargets = alivePlayers.filter(p =>
+            bot.role_json?.nightAction === "heal" ? true : p.id !== bot.id
+          );
+          if (possibleTargets.length > 0) {
+            const randomTarget = possibleTargets[Math.floor(Math.random() * possibleTargets.length)];
+            await sb.from("mafia_players").update({ target_id: randomTarget.id }).eq("id", bot.id);
+          }
+        }
+      }
+      const { data: updated } = await sb.from("mafia_players").select("*").eq("room_code", currentRoom.code);
+      if (updated) players = updated;
+    }
     // --- ИГРОВОЙ СТОЛ И АВТОВЕДУЩИЙ ---
     document.getElementById("myRoleCard").addEventListener("click", () => {
       document.getElementById("roleSecretContent").classList.toggle("role-hidden-blur");
@@ -800,16 +936,30 @@
         if (currentRoom.phase === "vote" && p.is_alive && votesCount > 0) {
           statusText = `Голосов против: ${votesCount}`;
         }
+        const isNight = currentRoom.phase === "night";
+        const isMe = p.client_id === clientId;
+        const amIMafia = me.role_json?.team === "mafia";
+        const hideVideo = isNight && !isMe && !(amIMafia && p.role_json?.team === "mafia");
+
+        const videoHtml = `
+          <div class="video-box">
+            <video id="video_${p.client_id}" autoplay playsinline ${isMe ? "muted" : ""}></video>
+            ${hideVideo ? `<div class="night-blindfold"><span>🌙</span><span>Город спит</span></div>` : ""}
+          </div>
+        `;
 
         return `
           <div class="seat-card ${!p.is_alive ? "dead" : ""} ${canSelectThis ? "selectable" : ""} ${isSelected ? "selected" : ""}"
                onclick="${canSelectThis ? `selectTarget('${p.id}')` : ""}">
-            <div class="seat-avatar">${p.is_alive ? "🎭" : "💀"}</div>
+            ${videoHtml}
             <div class="seat-name">${p.name} ${p.id === me.id ? "(Вы)" : ""}</div>
             <div class="seat-status">${statusText}</div>
           </div>
         `;
       }).join("");
+
+      connectToAllPeers(currentRoom.code);
+      attachStreamsToVideos();
 
       // 4. Кнопки управления хоста
       const hostControls = document.getElementById("hostGameControls");
@@ -818,6 +968,7 @@
         document.getElementById("nextPhaseBtn").disabled = currentRoom.status === "finished";
       } else {
         hostControls.classList.add("hidden");
+        connectToAllPeers(currentRoom.code); attachStreamsToVideos();
       }
     }
 
