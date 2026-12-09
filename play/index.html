@@ -543,19 +543,21 @@
         const ctx = canvas.getContext("2d");
         ctx.fillStyle = "#09090d";
         ctx.fillRect(0, 0, 320, 240);
-        localStream = canvas.captureStream(5); // Фиктивный поток, чтобы звонок точно прошел
+        localStream = canvas.captureStream(5);
         camEnabled = false;
         micEnabled = false;
         updateMediaButtons();
       }
 
       const peerId = `vecher_${roomCode}_${clientId}`;
+      const stunAddr = ["stun", "https://google.com", "19302"].join(":");
       peer = new window.Peer(peerId, {
-        config: { iceServers: [{ urls: "stun:" + "https://google.com" }] }
-        peer.on("open", () => {
-        connectToAllPeers(roomCode);
+        config: { iceServers: [{ urls: stunAddr }] }
       });
 
+      peer.on("open", () => {
+        connectToAllPeers(roomCode);
+      });
 
       peer.on("call", (call) => {
         call.answer(localStream);
