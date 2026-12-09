@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>🕵️ Мафия: Нуар</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 :root {
   --bg: #09090b;
@@ -300,7 +301,8 @@ body { background-color: var(--bg); color: var(--text-main); min-height: 100vh; 
     <div>BLACKOUT / ПРИВАТНЫЙ МАТЧ</div>
     <div class="leave-btn" onclick="leaveRoom()">🚪 Выйти из комнаты</div>
   </footer>
-
+<!-- Скрытое видео для захвата твоей камеры -->
+<video id="localVideo" autoplay muted playsinline style="display: none;"></video>
 <script>
 /* ============================================================
    МАФИЯ: НУАР — базовый каркас
@@ -356,6 +358,7 @@ let myVoteTarget = null;
 /* --- 4. SUPABASE (скопируй из Бункера) --- */
 const SUPABASE_URL = 'https://uwdyohfwcgbmasbiizml.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV3ZHlvaGZ3Y2dibWFzYmlpem1sIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxNjgwOTUsImV4cCI6MjExMTc0NDA5NX0.kc6InQ1v1zI2ccWTnpLlKe5x8oyNbv6cPgOHKC19Pyg';
+const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 async function dbGetRoom(code) {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/rooms?code=eq.${code}&select=data`, {
@@ -489,6 +492,9 @@ function enterGameScreen(code) {
   }
   if (!localTimerInterval) {
     localTimerInterval = setInterval(updateTimerDisplay, 300);
+  // Запускаем камеру
+  if (!localStream) {
+    initMedia();
   }
 }
 
@@ -634,31 +640,45 @@ function renderAll() {
       actionBtns = `<button class="p-btn red" onclick="castVote('${p.uid}')">🗳️ Голос</button>`;
     }
 
+  // Вместо генерации с нуля, мы просто обновляем статусы, а видео оставляем
+  grid.innerHTML = players.map((p, i) => {
+    // ... (твои классы и кнопки остаются как есть) ...
+    
     return `
       <div class="${cardClass}">
         <div class="p-video-wrap">
-          <!-- ЗАГЛУШКА КАМЕРЫ -->
-          <video id="video-${p.uid}" autoplay muted playsinline style="display:none;"></video>
+          <!-- ВАЖНО: убираем inline style display:none. Видео будет показываться, если в него добавят поток -->
+          <video id="video-${p.uid}" autoplay muted playsinline></video>
           <div class="video-placeholder">Камера выключена</div>
-          
-          <div class="badge-num">${String(i + 1).padStart(2, '0')}</div>
-          ${isMe ? '<div class="badge-you">ВЫ</div>' : ''}
-          ${isSpeaking ? '<div class="badge-speaking">🎙 ГОВОРИТ</div>' : ''}
-          ${isTarget ? '<div class="badge-target">ЦЕЛЬ</div>' : ''}
+          <!-- ... бейджи ... -->
         </div>
-        
-        <div class="p-info">
-          <div class="p-name">${escapeHtml(p.name)}</div>
-          <div class="p-status ${p.alive ? 'alive' : 'dead'}">
-            <span class="dot"></span> ${p.alive ? 'Жив' : 'Изгнан'}
-          </div>
-          <div class="p-actions">
-            ${actionBtns}
-          </div>
-        </div>
+        ...
       </div>
     `;
   }).join('');
+
+  // ВАЖНО: после перерисовки HTML, возвращаем потоки обратно в теги video!
+  setTimeout(() => {
+    // Свое видео
+    const myVid = document.getElementById(`video-${myId}`);
+    if (myVid && localStream) {
+      myVid.srcObject = localStream;
+      myVid.muted = true;
+    }
+    
+    // Видео других игроков
+    Object.keys(peers).forEach(uid => {
+      const peer = peers[uid];
+      const vid = document.getElementById(`video-${uid}`);
+      if (vid) {
+         // Берем поток из RTCPeerConnection
+         const remoteStream = peer.getReceivers().find(r => r.track.kind === 'video')?.track;
+         if (remoteStream) {
+             vid.srcObject = new MediaStream([remoteStream]);
+         }
+      }
+    });
+  }, 100);
   
   // Обновляем правую панель действий (список целей)
   renderActionPanel();
@@ -1099,6 +1119,131 @@ setInterval(() => {
     renderAll(); // Вызываем НОВЫЙ рендер карточек!
   }
 }, 500);
+  // ==========================================
+// WEBRTC: ВИДЕО И МИКРОФОН
+// ==========================================
+let localStream = null;
+let peers = {}; // Здесь храним соединения с другими игроками
+let myBroadcastChannel = null;
+
+async function initMedia() {
+  try {
+    // 1. Запрашиваем камеру и микрофон у пользователя
+    localStream = await navigator.mediaDevices.getUserMedia({ 
+      video: true, 
+      audio: true 
+    });
+    
+    // Показываем себя в своей же карточке
+    const myVideo = document.getElementById(`video-${myId}`);
+    if (myVideo) {
+      myVideo.srcObject = localStream;
+      myVideo.style.display = 'block';
+      myVideo.muted = true; // Свой звук не дублируем
+    }
+  } catch (err) {
+    console.warn('Камера не доступна:', err);
+    // Если камеры нет, выводим текст
+    const myVideoWrap = document.getElementById(`video-${myId}`)?.parentElement;
+    if (myVideoWrap) {
+      const placeholder = myVideoWrap.querySelector('.video-placeholder');
+      if (placeholder) placeholder.textContent = 'Нет доступа к камере';
+    }
+  }
+
+  // 2. Подключаемся к каналу комнаты в Supabase Realtime
+  myBroadcastChannel = supabaseClient.channel(`room_${roomCode}`, {
+    config: { broadcast: { self: false } }
+  });
+
+  // 3. Слушаем сигналы от других игроков
+  myBroadcastChannel
+    .on('broadcast', { event: 'webrtc-offer' }, async ({ payload }) => {
+      const { from, offer } = payload;
+      const peer = createPeer(from);
+      await peer.setRemoteDescription(new RTCSessionDescription(offer));
+      const answer = await peer.createAnswer();
+      await peer.setLocalDescription(answer);
+      myBroadcastChannel.send({
+        type: 'broadcast',
+        event: 'webrtc-answer',
+        payload: { from: myId, answer }
+      });
+    })
+    .on('broadcast', { event: 'webrtc-answer' }, async ({ payload }) => {
+      const { from, answer } = payload;
+      const peer = peers[from];
+      if (peer) await peer.setRemoteDescription(new RTCSessionDescription(answer));
+    })
+    .on('broadcast', { event: 'webrtc-ice' }, async ({ payload }) => {
+      const { from, candidate } = payload;
+      const peer = peers[from];
+      if (peer) await peer.addIceCandidate(new RTCIceCandidate(candidate));
+    })
+    .on('broadcast', { event: 'user-joined' }, ({ payload }) => {
+      // Если кто-то зашел, отправляем ему оффер
+      if (payload.uid !== myId) {
+        makeOffer(payload.uid);
+      }
+    })
+    .subscribe((status) => {
+      if (status === 'SUBSCRIBED') {
+        // Сообщаем всем, что мы вошли
+        myBroadcastChannel.send({
+          type: 'broadcast',
+          event: 'user-joined',
+          payload: { uid: myId }
+        });
+      }
+    });
+}
+
+// Создаем соединение с конкретным игроком
+function createPeer(targetUid) {
+  const peer = new RTCPeerConnection({
+    iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
+  });
+  peers[targetUid] = peer;
+
+  // Добавляем свои треки (видео/аудио)
+  if (localStream) {
+    localStream.getTracks().forEach(track => peer.addTrack(track, localStream));
+  }
+
+  // Когда получаем трек от друга — вставляем в его карточку
+  peer.ontrack = (event) => {
+    const remoteVideo = document.getElementById(`video-${targetUid}`);
+    if (remoteVideo) {
+      remoteVideo.srcObject = event.streams[0];
+      remoteVideo.style.display = 'block';
+    }
+  };
+
+  // Отправляем ICE-кандидатов
+  peer.onicecandidate = (event) => {
+    if (event.candidate) {
+      myBroadcastChannel.send({
+        type: 'broadcast',
+        event: 'webrtc-ice',
+        payload: { from: myId, candidate: event.candidate }
+      });
+    }
+  };
+
+  return peer;
+}
+
+// Создаем и отправляем оффер (предложение)
+async function makeOffer(targetUid) {
+  const peer = createPeer(targetUid);
+  const offer = await peer.createOffer();
+  await peer.setLocalDescription(offer);
+  myBroadcastChannel.send({
+    type: 'broadcast',
+    event: 'webrtc-offer',
+    payload: { from: myId, offer }
+  });
+}
 renderAll();
 </script>
 </body>
