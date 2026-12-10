@@ -272,14 +272,29 @@
     </section>
   </main>
 
-  <footer>
-    <div class="footer-container">
-      <div>Серия игр «Вечерний…» — бесплатно для уютных посиделок</div>
-      <div>
-        <a href="https://evening-bunker.vercel.app/" target="_blank">☢️ Вечерний бункер</a>
-      </div>
-    </div>
-  </footer>
+<footer style="max-width: 1400px; margin: 40px auto 20px; padding: 20px 30px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; border-top: 1px solid #2e3444; color: var(--muted); font-size: 0.85rem; gap: 20px;">
+  
+  <!-- Левая колонка: Другие игры -->
+  <div style="display: flex; align-items: center; gap: 10px;">
+    <span style="color: #8b93a7; white-space: nowrap;">Другие игры:</span>
+    <a href="https://evening-bunker.vercel.app" target="_blank" style="color: #e6e8ee; text-decoration: none; display: flex; align-items: center; gap: 5px; padding: 6px 12px; background: #1f2430; border-radius: 6px; border: 1px solid #2e3444; transition: 0.2s;" onmouseover="this.style.borderColor='#e05a47'; this.style.color='#fff'" onmouseout="this.style.borderColor='#2e3444'; this.style.color='#e6e8ee'">
+      Бункер
+    </a>
+    <a href="https://eveningquiz.vercel.app" target="_blank" style="color: #e6e8ee; text-decoration: none; display: flex; align-items: center; gap: 5px; padding: 6px 12px; background: #1f2430; border-radius: 6px; border: 1px solid #2e3444; transition: 0.2s;" onmouseover="this.style.borderColor='#e05a47'; this.style.color='#fff'" onmouseout="this.style.borderColor='#2e3444'; this.style.color='#e6e8ee'">
+      Квиз
+    </a>
+  </div>
+
+  <!-- Центральная колонка: Бренд -->
+  <div style="display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px;">
+    <span style="color: #e6e8ee; font-weight: 600; font-size: 0.95rem; letter-spacing: 0.5px;">ВЕЧЕР С МАФИЕЙ</span>
+    <span style="font-size: 0.75rem; color: #8b93a7;">Бесплатная браузерная игра для компании на вечер</span>
+  </div>
+
+  <!-- Правая колонка: Пустая для симметрии -->
+  <div></div>
+
+</footer>
 
 </body>
 </html>
